@@ -93,12 +93,12 @@ export function DonaKpi({
                   contentStyle={{
                     background: colores.fondo,
                     border: `1px solid ${colores.rejilla}`,
-                    borderRadius: '10px',
+                    borderRadius: 'var(--radius-md)',
                     color: colores.texto,
                     boxShadow: 'var(--sombra-1)',
-                    fontSize: '12px',
+                    fontSize: 'var(--text-xs)',
                     fontWeight: 600,
-                    padding: '6px 10px',
+                    padding: 'var(--espacio-2) var(--espacio-3)',
                   }}
                   itemStyle={{ color: colores.texto }}
                 />
