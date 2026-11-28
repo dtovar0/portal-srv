@@ -10,13 +10,15 @@
  * - Solo tokens; mismas clases que el original para que se vean idénticos.
  */
 
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Icono } from './icono';
 import type { NombreIcono } from './icono-trazos';
 
 export interface OpcionSelectorToolbar<T extends string | number> {
   valor: T;
   texto: string;
+  /** Adorno opcional (p. ej. un punto de color) junto al texto, en el botón y en la opción. */
+  adorno?: ReactNode;
 }
 
 export interface SelectorToolbarProps<T extends string | number> {
@@ -120,6 +122,7 @@ export function SelectorToolbar<T extends string | number>({
           <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
             <span className="font-medium text-label">{etiqueta}:</span>
             <span id={`${id}-valor`} className="truncate font-bold text-body-text">{actual?.texto}</span>
+            {actual?.adorno}
           </span>
         </span>
         <Icono
@@ -150,7 +153,10 @@ export function SelectorToolbar<T extends string | number>({
                 onClick={() => elegir(opcion.valor)}
                 className={`${OPCION} ${elegida ? 'bg-primary/15 font-bold text-primary-text' : 'text-body-text hover:bg-surface-container'}`}
               >
-                <span className="truncate" title={opcion.texto}>{opcion.texto}</span>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  {opcion.adorno}
+                  <span className="truncate" title={opcion.texto}>{opcion.texto}</span>
+                </span>
                 {elegida ? <Icono nombre="aprobar" tamano="sm" ariaHidden={true} className="shrink-0" /> : null}
               </button>
             );

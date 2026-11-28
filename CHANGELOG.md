@@ -6,6 +6,7 @@
 ## [Sin publicar]
 
 ### Cambiado
+- Web: en Plataformas > Áreas, el filtro «Estado» usa el `SelectorToolbar` reutilizable (con punto de color por opción); nombre accesible «Filtrar las áreas por estado» (DIS-159, 2026-11-28).
 - Web: en Gestión > área > plataformas, columna «Solicitudes pendientes» por plataforma con enlace al Historial filtrado por área y plataforma (DIS-161, 2026-11-28).
 - Áreas: no se activa un área (ni se crea activa) sin al menos un admin de área: `409 area_sin_admin`; el admin de área que la crea sí pasa y las áreas de la importación masiva nacen `Inactivo`; quitar el último admin no se bloquea. Contrato `areas-y-roles` 3.5 (FNC-220, 2026-11-28).
 - Solicitudes: `GET /access-requests/inbox/stats` agrega `pending_by_platform` (pendientes por plataforma, mismo alcance que la bandeja); contrato `solicitudes` 1.6 (FNC-219, 2026-11-28).

@@ -43,6 +43,7 @@ import { requestsApi } from '@/lib/access/requests';
 import { PlatformAdmin } from '@/components/platform-admin';
 import { DESCRIPCION_OMITIR_ENLACE } from '@/components/platforms/platform-form';
 import { clearAsyncCache } from '@/lib/use-async';
+import { elegirEnSelector, opcionesSelector, selector, valorSelector } from '../utils/selector-toolbar';
 
 const AREAS = [{ id: 3, name: 'Finanzas' }] as Area[];
 const PLATAFORMA = {
@@ -393,7 +394,7 @@ describe('PlatformAdmin: cuadrícula de áreas y navegación a plataformas', () 
   it('renderiza la barra de herramientas y las cards de áreas con badges de conteo y ghost cards para simetría 4x2', async () => {
     const { container } = render(<PlatformAdmin />);
     expect(await screen.findByLabelText('Buscar áreas')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Filtrar por estado/i })).toBeTruthy();
+    expect(selector('Filtrar las áreas por estado')).toBeTruthy();
     expect(screen.getByRole('button', { name: /Configurar cuadrícula/i })).toBeTruthy();
     expect(screen.getByText('Finanzas')).toBeTruthy();
     expect(screen.getByLabelText('Área Finanzas, 1 plataforma. Ver plataformas.')).toBeTruthy();
@@ -411,17 +412,23 @@ describe('PlatformAdmin: cuadrícula de áreas y navegación a plataformas', () 
     expect(await screen.findByText('Finanzas Activa')).toBeTruthy();
     expect(screen.getByText('Legales Inactiva')).toBeTruthy();
 
-    // Abrir menú de estado
-    fireEvent.click(screen.getByRole('button', { name: /Filtrar por estado/i }));
-    // Filtrar por Activas (exacto)
-    fireEvent.click(screen.getByRole('option', { name: /^Activas$/i }));
+    // DIS-159: es el SelectorToolbar reutilizable (nombre accesible, valor descrito y opciones)
+    const ETIQUETA = 'Filtrar las áreas por estado';
+    expect(valorSelector(ETIQUETA)).toBe('Todos');
+    expect(opcionesSelector(ETIQUETA)).toEqual(['Todos', 'Activas', 'Inactivas']);
+
+    elegirEnSelector(ETIQUETA, 'Activas');
+    expect(valorSelector(ETIQUETA)).toBe('Activas');
     expect(screen.getByText('Finanzas Activa')).toBeTruthy();
     expect(screen.queryByText('Legales Inactiva')).toBeNull();
 
-    // Abrir menú y filtrar por Inactivas (exacto)
-    fireEvent.click(screen.getByRole('button', { name: /Filtrar por estado/i }));
-    fireEvent.click(screen.getByRole('option', { name: /^Inactivas$/i }));
+    elegirEnSelector(ETIQUETA, 'Inactivas');
+    expect(valorSelector(ETIQUETA)).toBe('Inactivas');
     expect(screen.queryByText('Finanzas Activa')).toBeNull();
+    expect(screen.getByText('Legales Inactiva')).toBeTruthy();
+
+    elegirEnSelector(ETIQUETA, 'Todos');
+    expect(screen.getByText('Finanzas Activa')).toBeTruthy();
     expect(screen.getByText('Legales Inactiva')).toBeTruthy();
   });
 
@@ -553,7 +560,7 @@ describe('PlatformAdmin: cuadrícula de áreas y navegación a plataformas', () 
     await screen.findByText('Finanzas');
 
     const btnDiseno = screen.getByRole('button', { name: /diseño/i });
-    const btnEstado = screen.getByRole('button', { name: /filtrar por estado/i });
+    const btnEstado = selector('Filtrar las áreas por estado');
     const btnGrid = screen.getByRole('button', { name: /configurar cuadrícula/i });
 
     // Simetría dimensional exacta: los 3 botones comparten w-48 min-w-48 y h-12 min-h-12
