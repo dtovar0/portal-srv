@@ -24,3 +24,7 @@
 ## Verificación
 - `npm run typecheck` 0, `npm run lint` 0, `npx vitest run` 3757/3757 (salida 0).
 - Tema claro/oscuro y móvil: no se vio en pantalla; solo tokens ya usados (`bg-success`, `bg-warning`).
+
+## Corrección de auditor-accesibilidad
+- El punto ámbar (`bg-warning`) daba 1.99-2.15:1 en claro y el verde 2.98:1 sobre la opción elegida (falla previa, ahora en el componente compartido). Los puntos usan `bg-success-text` y `bg-warning-text`: 4.29:1 o más en botón, opción y opción elegida, en los dos temas.
+- Prueba `platforms/estado-areas-contraste.test.ts` (mide con los tokens). tsc 0, eslint 0, vitest 3764/3764 (salida 0).

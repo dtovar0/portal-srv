@@ -95,10 +95,11 @@ export function guardarDimGrid(clave: string, valor: number): void {
 }
 
 /** Opciones del filtro de estado de Áreas (DIS-159); el punto de color distingue Activas de Inactivas. */
+// DIS-159: puntos con los tonos de texto (`*-text`): 3:1 sobre botón y opción (también la elegida) en los dos temas.
 const OPCIONES_ESTADO_AREAS: OpcionSelectorToolbar<'todos' | 'activo' | 'inactivo'>[] = [
   { valor: 'todos', texto: 'Todos' },
-  { valor: 'activo', texto: 'Activas', adorno: <span className="size-2 shrink-0 rounded-full bg-success" /> },
-  { valor: 'inactivo', texto: 'Inactivas', adorno: <span className="size-2 shrink-0 rounded-full bg-warning" /> },
+  { valor: 'activo', texto: 'Activas', adorno: <span className="size-2 shrink-0 rounded-full bg-success-text" /> },
+  { valor: 'inactivo', texto: 'Inactivas', adorno: <span className="size-2 shrink-0 rounded-full bg-warning-text" /> },
 ];
 
 export function PlatformAdmin({ initialAreaId }: { initialAreaId?: number | null } = {}) {
