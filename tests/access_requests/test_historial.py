@@ -136,3 +136,21 @@ def test_historial_maximo_de_registros(escena, cliente_como, estado):
     tercera = cliente.get(f'{BANDEJA}?status={estado}&per_page={por_pagina}&page=3').get_json()
     assert tercera['items'] == []
     assert tercera['total'] == HISTORIAL_MAXIMO
+
+
+def test_todas_incluye_pendientes_viejas_y_solo_decididas_recientes(escena, cliente_como):
+    """FNC-221 (dueño, 2026-11-29): «Todas» siempre trae todas las pendientes; las
+    aprobadas y rechazadas, solo las de los últimos HISTORIAL_DIAS días."""
+    viejo = ahora() - timedelta(days=HISTORIAL_DIAS * 4)
+    # Una sola pendiente por usuario y plataforma: se crea al final.
+    aprobada_vieja = _decidir(pendiente(escena['usuario'], escena['plataforma'],
+                                        creada=viejo), ESTADO_APROBADA)
+    rechazada_reciente = _decidir(pendiente(escena['usuario'], escena['plataforma'],
+                                            creada=ahora() - timedelta(days=1)), ESTADO_RECHAZADA)
+    pendiente_vieja = pendiente(escena['usuario'], escena['plataforma'], creada=viejo)
+
+    respuesta = cliente_como(escena['super']).get(f'{BANDEJA}?status=todas')
+
+    assert _ids(respuesta) == [rechazada_reciente.id, pendiente_vieja.id]
+    assert aprobada_vieja.id not in _ids(respuesta)
+    assert respuesta.get_json()['total'] == 2
