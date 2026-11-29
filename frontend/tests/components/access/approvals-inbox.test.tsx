@@ -20,7 +20,7 @@ vi.mock('@/lib/access/requests', () => ({
 }));
 vi.mock('@/lib/api', async (original) => ({
   ...(await original<typeof import('@/lib/api')>()),
-  api: { areas: vi.fn() },
+  api: { areas: vi.fn(), platforms: vi.fn(), authContext: vi.fn() },
 }));
 
 let esSuperadmin = false;
@@ -43,6 +43,7 @@ vi.mock('@/components/session-provider', () => ({
 }));
 
 import { ApiError, api } from '@/lib/api';
+import { elegirEnSelector, opcionesSelector, valorSelector } from '../../utils/selector-toolbar';
 import { requestsApi } from '@/lib/access/requests';
 import { MOCK_REQUEST } from '@/lib/access/mocks';
 import { ApprovalsInbox, MENSAJE_PROPIA, mensajeVacio } from '@/components/access/approvals-inbox';
@@ -50,7 +51,7 @@ import { pistaMotivo } from '@/components/access/reject-dialog';
 import { MENSAJES_DECISION, MOTIVO_MAX, describeDecisionError } from '@/components/access/request-errors';
 
 function pagina<T>(items: T[], extra: Partial<Paginated<T>> = {}): Paginated<T> {
-  return { items, page: 1, per_page: 25, total: items.length, ...extra };
+  return { items, page: 1, per_page: 8, total: items.length, ...extra };
 }
 
 const PENDIENTE: AccessRequest = {
@@ -63,27 +64,49 @@ const PROPIA: AccessRequest = {
 };
 const MOTIVO = 'Usa el reporte compartido del área.';
 
-function fila(nombre: string) {
-  return screen.getByRole('listitem', { name: nombre });
+/** Fila de la tabla (DIS-156) que contiene al solicitante. */
+function fila(nombre: string): HTMLElement {
+  const celda = screen.getByText(nombre);
+  return celda.closest('tr') as HTMLElement;
 }
-const FILA_ANA = 'Solicitud de Ana Ruiz para Contabilidad';
+async function filaAsync(nombre: string): Promise<HTMLElement> {
+  await screen.findByText(nombre);
+  return fila(nombre);
+}
+const FILA_ANA = 'Ana Ruiz';
 
 beforeEach(() => {
   vi.clearAllMocks();
   esSuperadmin = false;
+  // DIS-163: los filtros se guardan en la pestaña; cada prueba parte limpia.
+  window.sessionStorage.clear();
+  window.history.replaceState(null, '', '/');
   vi.mocked(requestsApi.inbox).mockResolvedValue(pagina([PENDIENTE, PROPIA]));
+  vi.mocked(api.platforms).mockResolvedValue([
+    { id: 12, name: 'Contabilidad' }, { id: 14, name: 'Wiki' },
+  ] as unknown as Awaited<ReturnType<typeof api.platforms>>);
   vi.mocked(api.areas).mockResolvedValue([
     { id: 3, name: 'Finanzas' }, { id: 5, name: 'Ventas' },
   ] as Awaited<ReturnType<typeof api.areas>>);
+  // DIS-160: con `SOLICITUD_MOTIVO=opcional` la justificación se muestra.
+  vi.mocked(api.authContext).mockResolvedValue(contextoMotivos('opcional'));
 });
+
+function contextoMotivos(solicitud: 'oculto' | 'opcional' | 'obligatorio') {
+  return {
+    oidc_enabled: false, authenticated: true, emergency_available: false,
+    motivos: { solicitud, rechazo: 'obligatorio' as const },
+  };
+}
 
 afterEach(cleanup);
 
 describe('ApprovalsInbox: lista', () => {
-  it('pide pendientes por defecto y muestra solicitante, plataforma, nivel, estado y justificación escapada', async () => {
+  it('pide pendientes por defecto y muestra solicitante, plataforma, estado y justificación escapada', async () => {
     render(<ApprovalsInbox />);
-    const ana = await screen.findByRole('listitem', { name: FILA_ANA });
-    expect(requestsApi.inbox).toHaveBeenCalledWith({ status: 'pendiente', area_id: undefined, page: 1 });
+    const ana = await filaAsync(FILA_ANA);
+    await within(ana).findByText('<b>Cierre</b> mensual');
+    expect(requestsApi.inbox).toHaveBeenCalledWith({ status: 'pendiente', area_id: undefined, page: 1, per_page: 8 });
     expect(within(ana).getByText('Ana Ruiz')).toBeTruthy();
     expect(within(ana).getByText('ana@ejemplo.local')).toBeTruthy();
     expect(within(ana).getByText('Finanzas')).toBeTruthy();
@@ -95,32 +118,28 @@ describe('ApprovalsInbox: lista', () => {
 
   it('la solicitud propia no tiene acciones y lo explica', async () => {
     render(<ApprovalsInbox />);
-    const propia = await screen.findByRole('listitem', { name: 'Solicitud de Luis Paz para Wiki' });
-    expect(within(propia).getByText(MENSAJE_PROPIA)).toBeTruthy();
+    const propia = await filaAsync('Luis Paz');
+    expect(within(propia).getByText(MENSAJE_PROPIA, { exact: false })).toBeTruthy();
     expect(within(propia).queryByRole('button')).toBeNull();
   });
 
   it('filtra por estado y por área (admin: sus áreas) y vuelve a la página 1', async () => {
     render(<ApprovalsInbox />);
-    await screen.findByRole('listitem', { name: FILA_ANA });
-    fireEvent.change(screen.getByLabelText('Filtrar la bandeja por estado'), { target: { value: 'rechazada' } });
+    await filaAsync(FILA_ANA);
+    elegirEnSelector('Filtrar la bandeja por estado', 'Rechazadas');
     await waitFor(() => expect(requestsApi.inbox).toHaveBeenLastCalledWith(
-      { status: 'rechazada', area_id: undefined, page: 1 }));
-    const area = screen.getByLabelText('Filtrar la bandeja por área');
-    expect(within(area).getAllByRole('option').map((o) => o.textContent))
-      .toEqual(['Todas mis áreas', 'Finanzas']);
+      { status: 'rechazada', area_id: undefined, page: 1, per_page: 8 }));
+    expect(opcionesSelector('Filtrar la bandeja por área')).toEqual(['Todas mis áreas', 'Finanzas']);
     expect(api.areas).not.toHaveBeenCalled();
-    fireEvent.change(area, { target: { value: '3' } });
+    elegirEnSelector('Filtrar la bandeja por área', 'Finanzas');
     await waitFor(() => expect(requestsApi.inbox).toHaveBeenLastCalledWith(
-      { status: 'rechazada', area_id: 3, page: 1 }));
+      { status: 'rechazada', area_id: 3, page: 1, per_page: 8 }));
   });
 
   it('superadmin: el filtro de área lista todas las áreas', async () => {
     esSuperadmin = true;
     render(<ApprovalsInbox />);
-    const area = screen.getByLabelText('Filtrar la bandeja por área');
-    await waitFor(() => expect(within(area).getAllByRole('option').map((o) => o.textContent))
-      .toEqual(['Todas las áreas', 'Finanzas', 'Ventas']));
+    await waitFor(() => expect(opcionesSelector('Filtrar la bandeja por área')).toEqual(['Todas', 'Finanzas', 'Ventas']));
   });
 
   it('carga, vacío y error con reintento', async () => {
@@ -133,18 +152,190 @@ describe('ApprovalsInbox: lista', () => {
     cleanup();
 
     vi.mocked(requestsApi.inbox).mockRejectedValueOnce(new ApiError(403, 'Forbidden'));
-    render(<ApprovalsInbox />);
-    expect(await screen.findByText('No tienes permiso para ver las solicitudes de tu bandeja.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
-    expect(await screen.findByRole('listitem', { name: FILA_ANA })).toBeTruthy();
+    renderConToast(<ApprovalsInbox />);
+    // DIS-157: el mensaje sale en un toast; sin datos queda solo Reintentar.
+    const aviso = await screen.findByText('No tienes permiso para ver las solicitudes de tu bandeja.');
+    expect(aviso.closest('.nx-toast')).toBeTruthy();
+    expect(screen.getByText('No se pudo cargar la lista.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar la carga de solicitudes' }));
+    expect(await filaAsync(FILA_ANA)).toBeTruthy();
+  });
+
+  it('DIS-157: con la tabla cargada, el fallo de carga sale en un solo toast y la tabla sigue', async () => {
+    vi.mocked(requestsApi.inbox).mockResolvedValueOnce(pagina([PENDIENTE]));
+    renderConToast(<ApprovalsInbox />);
+    expect(await filaAsync(FILA_ANA)).toBeTruthy();
+
+    vi.mocked(requestsApi.inbox).mockRejectedValue(new ApiError(403, 'Forbidden'));
+    elegirEnSelector('Filtrar la bandeja por estado', 'Rechazadas');
+    const mensaje = 'No tienes permiso para ver las solicitudes de tu bandeja.';
+    const aviso = await screen.findByText(mensaje);
+    expect(aviso.closest('.nx-toast')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Reintentar la carga de solicitudes' })).toBeNull();
+    expect(await filaAsync(FILA_ANA)).toBeTruthy();
+
+    // Otro fallo seguido no repite el aviso.
+    elegirEnSelector('Filtrar la bandeja por estado', 'Aprobadas');
+    await waitFor(() => expect(requestsApi.inbox).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(screen.getAllByText(mensaje)).toHaveLength(1));
   });
 
   it('paginación', async () => {
     vi.mocked(requestsApi.inbox).mockResolvedValue(pagina([PENDIENTE], { total: 30 }));
     render(<ApprovalsInbox />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Siguiente' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Página siguiente/ }));
     await waitFor(() => expect(requestsApi.inbox).toHaveBeenLastCalledWith(
-      { status: 'pendiente', area_id: undefined, page: 2 }));
+      { status: 'pendiente', area_id: undefined, page: 2, per_page: 8 }));
+  });
+});
+
+describe('ApprovalsInbox: historial con filtros (DIS-156)', () => {
+  it('barra de herramientas: Volver, buscador, estado, área y plataforma', async () => {
+    render(<ApprovalsInbox volverHref="/approvals" />);
+    await filaAsync(FILA_ANA);
+    const volver = screen.getByRole('link', { name: 'Volver al resumen de Solicitudes' });
+    expect(volver.getAttribute('href')).toBe('/approvals');
+    expect(volver.className).toContain('nx-btn-toolbar');
+    expect(screen.getByRole('searchbox').className).toContain('nx-buscador-toolbar');
+    expect(opcionesSelector('Filtrar la bandeja por estado')).toEqual(['Todas', 'Pendientes', 'Aprobadas', 'Rechazadas']);
+    expect(valorSelector('Filtrar la bandeja por estado')).toBe('Pendientes');
+    expect(screen.getByLabelText('Filtrar la bandeja por plataforma')).toBeTruthy();
+  });
+
+  it('la tabla tiene las columnas compactas, justificación truncada con título y pie de registros', async () => {
+    render(<ApprovalsInbox />);
+    const ana = await filaAsync(FILA_ANA);
+    await screen.findByRole('columnheader', { name: 'Justificación' });
+    const cabeceras = screen.getAllByRole('columnheader').map((c) => c.textContent);
+    // DIS-160: sin Nivel; Fecha en su propia columna.
+    expect(cabeceras).toEqual(['Solicitante', 'Plataforma', 'Estado', 'Fecha', 'Justificación', 'Acciones']);
+    expect(within(ana).getByText('<b>Cierre</b> mensual').getAttribute('title')).toBe('<b>Cierre</b> mensual');
+    expect(within(ana).getByRole('button', { name: /^Aprobar/ })).toBeTruthy();
+    expect(screen.getByText('2 de 2 registros')).toBeTruthy();
+  });
+
+  it.each([
+    ['oculto', false],
+    ['opcional', true],
+    ['obligatorio', true],
+  ] as const)('DIS-160: SOLICITUD_MOTIVO=%s → columna Justificación visible: %s', async (valor, visible) => {
+    vi.mocked(api.authContext).mockResolvedValue(contextoMotivos(valor));
+    render(<ApprovalsInbox />);
+    await filaAsync(FILA_ANA);
+    await waitFor(() => expect(api.authContext).toHaveBeenCalled());
+    await waitFor(() => expect(Boolean(screen.queryByRole('columnheader', { name: 'Justificación' }))).toBe(visible));
+    expect(screen.queryByRole('columnheader', { name: 'Nivel' })).toBeNull();
+    expect(screen.getByRole('columnheader', { name: 'Fecha' })).toBeTruthy();
+  });
+
+  it('DIS-160: sin el contexto (error o sin `motivos`) la justificación no se muestra', async () => {
+    vi.mocked(api.authContext).mockRejectedValue(new ApiError(500, 'Error'));
+    render(<ApprovalsInbox />);
+    await filaAsync(FILA_ANA);
+    await waitFor(() => expect(api.authContext).toHaveBeenCalled());
+    expect(screen.queryByRole('columnheader', { name: 'Justificación' })).toBeNull();
+  });
+
+  it('DIS-160: la fecha va en su columna (enviada y, si aplica, decidida), no en Estado', async () => {
+    const aprobada: AccessRequest = {
+      ...PENDIENTE, id: 52, status: 'aprobada', requester: { id: 9, name: 'Eva Lara', email: 'eva@ejemplo.local' },
+      decided_at: '2026-10-13T12:30:00Z', decided_by: { id: 2, name: 'Luis Paz' },
+    };
+    vi.mocked(requestsApi.inbox).mockResolvedValue(pagina([aprobada]));
+    render(<ApprovalsInbox />);
+    const eva = await filaAsync('Eva Lara');
+    const celdas = within(eva).getAllByRole('cell');
+    const cabeceras = screen.getAllByRole('columnheader').map((c) => c.textContent);
+    const estado = celdas[cabeceras.indexOf('Estado')];
+    const fecha = celdas[cabeceras.indexOf('Fecha')];
+    expect(estado.textContent).not.toMatch(/Enviada|Decidida/);
+    expect(fecha.textContent).toMatch(/^Enviada: /);
+    expect(fecha.textContent).toMatch(/Decidida: .+ por Luis Paz/);
+  });
+
+  it('«Todas»: pide `status=todas`, muestra el estado de cada fila y acciones solo en pendientes', async () => {
+    const aprobada: AccessRequest = {
+      ...PENDIENTE, id: 50, status: 'aprobada', requester: { id: 9, name: 'Eva Lara', email: 'eva@ejemplo.local' },
+      decided_at: '2026-10-13T12:30:00Z', decided_by: { id: 2, name: 'Luis Paz' },
+    };
+    const rechazada: AccessRequest = {
+      ...PENDIENTE, id: 51, status: 'rechazada', rejection_reason: MOTIVO,
+      requester: { id: 10, name: 'Raúl Soto', email: 'raul@ejemplo.local' },
+    };
+    vi.mocked(requestsApi.inbox).mockResolvedValue(pagina([PENDIENTE, aprobada, rechazada]));
+    render(<ApprovalsInbox />);
+    await filaAsync(FILA_ANA);
+    elegirEnSelector('Filtrar la bandeja por estado', 'Todas');
+    await waitFor(() => expect(requestsApi.inbox).toHaveBeenLastCalledWith(
+      { status: 'todas', area_id: undefined, page: 1, per_page: 8 }));
+    expect(within(fila('Ana Ruiz')).getByText('Pendiente')).toBeTruthy();
+    expect(within(fila('Eva Lara')).getByText('Aprobada')).toBeTruthy();
+    expect(within(fila('Eva Lara')).queryByRole('button')).toBeNull();
+    expect(within(fila('Raúl Soto')).getByText('Rechazada')).toBeTruthy();
+    expect(within(fila('Raúl Soto')).getByText(MOTIVO)).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: 'Motivo del rechazo' })).toBeTruthy();
+  });
+
+  it('el buscador envía `q` recortado al backend con retraso y vuelve a la página 1', async () => {
+    render(<ApprovalsInbox />);
+    await filaAsync(FILA_ANA);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '  ana  ' } });
+    await waitFor(() => expect(requestsApi.inbox).toHaveBeenLastCalledWith(
+      { status: 'pendiente', area_id: undefined, q: 'ana', page: 1, per_page: 8 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar búsqueda' }));
+    await waitFor(() => expect(requestsApi.inbox).toHaveBeenLastCalledWith(
+      { status: 'pendiente', area_id: undefined, page: 1, per_page: 8 }));
+  });
+
+  it('sin resultados con búsqueda: lo explica y permite limpiarla', async () => {
+    vi.mocked(requestsApi.inbox).mockResolvedValue(pagina([]));
+    render(<ApprovalsInbox />);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zzz' } });
+    expect(await screen.findByText(/No hay solicitudes que coincidan con «zzz»/)).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /Limpiar búsqueda/ })).toHaveLength(2);
+  });
+
+  it('área > plataforma en cascada: la plataforma se pide por área y cambiar el área la limpia', async () => {
+    render(<ApprovalsInbox />);
+    await filaAsync(FILA_ANA);
+    expect(api.platforms).toHaveBeenLastCalledWith({});
+    elegirEnSelector('Filtrar la bandeja por área', 'Finanzas');
+    await waitFor(() => expect(api.platforms).toHaveBeenLastCalledWith({ areaId: 3 }));
+    await waitFor(() => expect(opcionesSelector('Filtrar la bandeja por plataforma')).toHaveLength(3));
+    elegirEnSelector('Filtrar la bandeja por plataforma', 'Wiki');
+    await waitFor(() => expect(requestsApi.inbox).toHaveBeenLastCalledWith(
+      { status: 'pendiente', area_id: 3, platform_id: 14, page: 1, per_page: 8 }));
+    elegirEnSelector('Filtrar la bandeja por área', 'Todas mis áreas');
+    await waitFor(() => expect(requestsApi.inbox).toHaveBeenLastCalledWith(
+      { status: 'pendiente', area_id: undefined, page: 1, per_page: 8 }));
+    expect(valorSelector('Filtrar la bandeja por plataforma')).toBe('Todas');
+  });
+
+  it('DIS-163: URL limpia; los filtros se guardan en la pestaña y se recuperan al recargar', async () => {
+    window.history.replaceState(null, '', '/approvals?status=pendiente&area_id=3');
+    render(<ApprovalsInbox />);
+    await filaAsync(FILA_ANA);
+    elegirEnSelector('Filtrar la bandeja por estado', 'Aprobadas');
+    elegirEnSelector('Filtrar la bandeja por área', 'Finanzas');
+    await waitFor(() => expect(window.location.pathname).toBe('/approvals/historial'));
+    expect(window.location.search).toBe('');
+    cleanup();
+
+    // «F5»: sin parámetros en la URL, se usan los guardados.
+    vi.mocked(requestsApi.inbox).mockClear();
+    render(<ApprovalsInbox />);
+    await waitFor(() => expect(requestsApi.inbox).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'aprobada', area_id: 3 })));
+  });
+
+  it('DIS-163: sin sessionStorage disponible usa los valores por defecto y no falla', async () => {
+    const obtener = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('bloqueado'); });
+    const guardar = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('bloqueado'); });
+    render(<ApprovalsInbox />);
+    expect(await filaAsync(FILA_ANA)).toBeTruthy();
+    expect(requestsApi.inbox).toHaveBeenCalledWith(expect.objectContaining({ status: 'pendiente' }));
+    obtener.mockRestore();
+    guardar.mockRestore();
   });
 });
 
@@ -155,7 +346,7 @@ describe('ApprovalsInbox: aprobar', () => {
       request: { ...PENDIENTE, status: 'aprobada', access: { id: 90, status: 'en_proceso' } },
     });
     renderConToast(<ApprovalsInbox />);
-    const ana = await screen.findByRole('listitem', { name: FILA_ANA });
+    const ana = await filaAsync(FILA_ANA);
     fireEvent.click(within(ana).getByRole('button', { name: 'Aprobar la solicitud de Ana Ruiz para Contabilidad' }));
     const dialogo = screen.getByRole('alertdialog', { name: 'Aprobar solicitud' });
     expect(requestsApi.approve).not.toHaveBeenCalled();
@@ -171,12 +362,12 @@ describe('ApprovalsInbox: aprobar', () => {
     const aviso = screen.getByText(/Solicitud aprobada: Ana Ruiz en Contabilidad/);
     expect(aviso.closest('.nx-toast')).toBeTruthy();
     expect(aviso.closest('[role="status"]')).toBeTruthy();
-    await waitFor(() => expect(document.activeElement?.tagName).toBe('SELECT'));
+    await waitFor(() => expect(document.activeElement?.id).toBe('bandeja-filtro-estado'));
   });
 
   it('cancelar no llama a la API y devuelve el foco al botón', async () => {
     render(<ApprovalsInbox />);
-    const boton = within(await screen.findByRole('listitem', { name: FILA_ANA }))
+    const boton = within(await filaAsync(FILA_ANA))
       .getByRole('button', { name: /^Aprobar/ });
     fireEvent.click(boton);
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancelar' }));
@@ -193,7 +384,7 @@ describe('ApprovalsInbox: aprobar', () => {
   ])('error %#: mensaje en español y recarga si quedó desactualizada', async (error, mensaje, recarga) => {
     vi.mocked(requestsApi.approve).mockRejectedValue(error);
     render(<ApprovalsInbox />);
-    fireEvent.click(within(await screen.findByRole('listitem', { name: FILA_ANA }))
+    fireEvent.click(within(await filaAsync(FILA_ANA))
       .getByRole('button', { name: /^Aprobar/ }));
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Aprobar' }));
     expect(await within(screen.getByRole('alertdialog')).findByText(mensaje)).toBeTruthy();
@@ -206,7 +397,7 @@ describe('ApprovalsInbox: foco (auditor-accesibilidad)', () => {
     let fallar: (e: unknown) => void = () => {};
     vi.mocked(requestsApi.approve).mockReturnValue(new Promise((_, rej) => { fallar = rej; }));
     render(<ApprovalsInbox />);
-    fireEvent.click(within(await screen.findByRole('listitem', { name: FILA_ANA }))
+    fireEvent.click(within(await filaAsync(FILA_ANA))
       .getByRole('button', { name: /^Aprobar/ }));
     const boton = within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Aprobar' }) as HTMLButtonElement;
     boton.focus();
@@ -225,7 +416,7 @@ describe('ApprovalsInbox: foco (auditor-accesibilidad)', () => {
   it('mientras se rechaza el botón queda `aria-disabled` con el foco', async () => {
     vi.mocked(requestsApi.reject).mockReturnValue(new Promise(() => {}));
     render(<ApprovalsInbox />);
-    fireEvent.click(within(await screen.findByRole('listitem', { name: FILA_ANA }))
+    fireEvent.click(within(await filaAsync(FILA_ANA))
       .getByRole('button', { name: /^Rechazar/ }));
     const dialogo = screen.getByRole('alertdialog');
     fireEvent.change(within(dialogo).getByLabelText('Motivo del rechazo'), { target: { value: MOTIVO } });
@@ -240,7 +431,7 @@ describe('ApprovalsInbox: foco (auditor-accesibilidad)', () => {
 
   it('al cerrar, si el botón de la fila ya no existe, el foco va al filtro de estado', async () => {
     render(<ApprovalsInbox />);
-    const boton = within(await screen.findByRole('listitem', { name: FILA_ANA }))
+    const boton = within(await filaAsync(FILA_ANA))
       .getByRole('button', { name: /^Aprobar/ });
     fireEvent.click(boton);
     boton.remove();
@@ -252,7 +443,7 @@ describe('ApprovalsInbox: foco (auditor-accesibilidad)', () => {
 describe('ApprovalsInbox: rechazar', () => {
   async function abrirRechazo(renderizar: (ui: React.ReactElement) => unknown = render) {
     renderizar(<ApprovalsInbox />);
-    fireEvent.click(within(await screen.findByRole('listitem', { name: FILA_ANA }))
+    fireEvent.click(within(await filaAsync(FILA_ANA))
       .getByRole('button', { name: /^Rechazar/ }));
     const dialogo = screen.getByRole('alertdialog', { name: 'Rechazar solicitud' });
     return {

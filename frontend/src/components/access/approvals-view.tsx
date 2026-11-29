@@ -2,30 +2,26 @@
 
 /**
  * Pantalla Solicitudes (DIS-131): sin `?status=` muestra el resumen (tarjetas, gráficas y dona);
- * con `?status=pendiente|aprobada|rechazada` abre la tabla de ese estado (`ApprovalsInbox` con el
- * estado fijo) y un botón Volver al resumen. La URL permite Volver y F5.
+ * con `?status=todas|pendiente|aprobada|rechazada` (enlaces de entrada) o en `/approvals/historial`
+ * abre el historial (`ApprovalsInbox`, DIS-156) con Volver al resumen en su barra. DIS-163: la URL
+ * queda limpia en `/approvals/historial` y los filtros se conservan en la pestaña (F5).
  */
 
-import { useSearchParams } from 'next/navigation';
-import type { RequestStatus } from '@/lib/access/types';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { PageHeader } from '../page-header';
-import { ApprovalsInbox } from './approvals-inbox';
+import { ApprovalsInbox, ESTADOS_BANDEJA } from './approvals-inbox';
 import { ApprovalsResumen, RUTA_SOLICITUDES } from './approvals-resumen';
 import { valorPermitido } from './filtro-url';
-
-const ESTADOS: RequestStatus[] = ['pendiente', 'aprobada', 'rechazada'];
-
-const SECCIONES: Record<RequestStatus, { titulo: string; descripcion: string }> = {
-  pendiente: { titulo: 'Solicitudes pendientes', descripcion: 'Aprueba o rechaza con un motivo las solicitudes por decidir.' },
-  aprobada: { titulo: 'Solicitudes aprobadas', descripcion: 'Solicitudes de acceso ya aprobadas en tus áreas.' },
-  rechazada: { titulo: 'Solicitudes rechazadas', descripcion: 'Solicitudes de acceso rechazadas, con su motivo.' },
-};
+import { RUTA_HISTORIAL } from './filtros-historial';
 
 export function ApprovalsView() {
   const params = useSearchParams();
-  const estado = valorPermitido(params?.get('status'), ESTADOS);
+  const pathname = usePathname();
+  // DIS-163: Historial por su ruta limpia o por un enlace de entrada con `?status=`.
+  const historial = pathname === RUTA_HISTORIAL
+    || Boolean(valorPermitido(params?.get('status'), ESTADOS_BANDEJA));
 
-  if (!estado) {
+  if (!historial) {
     return (
       // DIS-144: como el Dashboard (flex + gap): el h1 oculto no suma espacio y el resumen
       // llena el alto del contenedor.
@@ -36,16 +32,12 @@ export function ApprovalsView() {
     );
   }
 
-  const { titulo, descripcion } = SECCIONES[estado];
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={titulo}
-        description={descripcion}
-        backHref={RUTA_SOLICITUDES}
-        backLabel="Volver"
-      />
-      <ApprovalsInbox key={estado} estadoFijo={estado} />
+    // DIS-156: como el detalle de Plataformas: Volver va en la barra de herramientas de la bandeja.
+    <div className="flex h-full w-full min-h-0 flex-col gap-4">
+      {/* DIS-157: sin descripción (pedido del dueño). */}
+      <PageHeader title="Historial de solicitudes" />
+      <ApprovalsInbox volverHref={RUTA_SOLICITUDES} />
     </div>
   );
 }

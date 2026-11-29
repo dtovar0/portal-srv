@@ -4,6 +4,14 @@ ESTADO_PENDIENTE = 'pendiente'
 ESTADO_APROBADA = 'aprobada'
 ESTADO_RECHAZADA = 'rechazada'
 ESTADOS = (ESTADO_PENDIENTE, ESTADO_APROBADA, ESTADO_RECHAZADA)
+# Filtro de la bandeja (FNC-218): sin filtro de estado, para el historial.
+ESTADO_TODAS = 'todas'
+# Historial de la bandeja (decisión del dueño 2026-11-28): `todas`, `aprobada` y
+# `rechazada` solo traen lo creado en los últimos `HISTORIAL_DIAS` días y como
+# máximo `HISTORIAL_MAXIMO` registros (lo que se alcance primero). `pendiente`
+# no se limita: son las que hay que decidir.
+HISTORIAL_DIAS = 7
+HISTORIAL_MAXIMO = 50
 
 # Valor de `slot_pendiente` mientras la solicitud está pendiente (NULL al
 # decidirse: MySQL y SQLite admiten varios NULL en un índice único).

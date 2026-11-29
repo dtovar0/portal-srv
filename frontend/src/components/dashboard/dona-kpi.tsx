@@ -3,7 +3,7 @@
 /**
  * Tarjeta KPI con dona (DIS-131, generalizada en DIS-144): recharts `Pie` con `innerRadius`,
  * colores por token y leyenda con cifra y porcentaje en texto (la gráfica es decorativa para el
- * lector de pantalla). La usan «Solicitudes por estado» y «Solicitudes por área».
+ * lector de pantalla). La usan las cuatro KPI del Resumen de Solicitudes (DIS-146, DIS-151).
  */
 
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
@@ -32,6 +32,16 @@ export interface FilaDona {
   punto: string;
 }
 
+/**
+ * DIS-152: par de series para las donas de dos partes. Entre los tokens de indicador es el único
+ * par con luminancia bien separada (razón 1.62; los demás ≤ 1.44), así los segmentos se distinguen
+ * también sin percibir el tono. Ambos pasan 3:1 contra la superficie en claro y oscuro.
+ */
+export const PAR_DOS_SERIES = {
+  primera: { token: '--color-indicador-plataformas', punto: 'nx-dona__punto--serie-2' },
+  segunda: { token: '--color-indicador-solicitudes', punto: 'nx-dona__punto--serie-5' },
+} as const;
+
 export function DonaKpi({
   titulo,
   icono,
@@ -39,6 +49,8 @@ export function DonaKpi({
   filas,
   vacioTitulo,
   vacioMensaje,
+  textoTotal = 'en total',
+  etiqueta,
 }: {
   titulo: string;
   icono: NombreIcono;
@@ -47,6 +59,10 @@ export function DonaKpi({
   filas: FilaDona[];
   vacioTitulo: string;
   vacioMensaje: string;
+  /** Texto tras el total en el subtítulo (DIS-151), p. ej. «por aprobar». */
+  textoTotal?: string;
+  /** Nombre de la lista para lector de pantalla si el título corto no basta (DIS-154). */
+  etiqueta?: string;
 }) {
   const total = filas.reduce((suma, fila) => suma + fila.cantidad, 0);
   const colores = useTokenColors({ ...TOKENS_BASE, ...paleta }) as Record<string, string>;
@@ -54,7 +70,7 @@ export function DonaKpi({
 
   return (
     <Card className="!p-0 flex h-full flex-col overflow-hidden shadow-1 border border-panel-border/80">
-      <PanelHeader title={titulo} subtitle={`${total} en total`} icon={icono} titleTag="h3" />
+      <PanelHeader title={titulo} subtitle={`${total} ${textoTotal}`} icon={icono} titleTag="h3" />
       {total === 0 ? (
         <PremiumEmptyState variant="seamless" icono={icono} title={vacioTitulo} message={vacioMensaje} />
       ) : (
@@ -77,25 +93,25 @@ export function DonaKpi({
                   contentStyle={{
                     background: colores.fondo,
                     border: `1px solid ${colores.rejilla}`,
-                    borderRadius: '10px',
+                    borderRadius: 'var(--radius-md)',
                     color: colores.texto,
                     boxShadow: 'var(--sombra-1)',
-                    fontSize: '12px',
+                    fontSize: 'var(--text-xs)',
                     fontWeight: 600,
-                    padding: '6px 10px',
+                    padding: 'var(--espacio-2) var(--espacio-3)',
                   }}
                   itemStyle={{ color: colores.texto }}
                 />
               </PieChart>
             </ResponsiveContainer>
           </div>
-          <ul className="grid min-w-0 flex-1 gap-2" aria-label={titulo}>
+          <ul className="grid min-w-0 flex-1 gap-2" aria-label={etiqueta ?? titulo}>
             {conPct.map((fila) => (
-              <li key={fila.clave} className="flex items-center gap-2 text-sm text-label">
+              <li key={fila.clave} className="flex min-w-0 items-center gap-2 text-sm text-label">
                 <span className={`${fila.punto} size-3 shrink-0 rounded-sm`} aria-hidden="true" />
                 <span className="min-w-0 flex-1 truncate" title={fila.nombre}>{fila.nombre}</span>
                 <b className="font-bold tabular-nums text-body-text">{fila.cantidad}</b>
-                <span className="w-12 text-right font-semibold tabular-nums text-body-text">{fila.pct} %</span>
+                <span className="w-12 shrink-0 text-right font-semibold tabular-nums text-body-text">{fila.pct} %</span>
               </li>
             ))}
           </ul>

@@ -1,26 +1,26 @@
 'use client';
 
 /**
- * Resumen de Solicitudes (DIS-131, rehecho en DIS-141 y DIS-144): fila de KPI (donas por estado
- * y por área, conectores y usuarios por rol, sin «Abrir»), gráficas por área y por plataforma (3/5) y el
- * panel de pendientes por aprobar (2/5, `SolicitudesPanel`). Datos de
+ * Resumen de Solicitudes (DIS-131, rehecho en DIS-141 y DIS-144; tabla a la izquierda y barras horizontales a la derecha en DIS-147): fila de KPI (cuatro `DonaKpi`:
+ * estado, área pendiente, conectores y usuarios por rol; DIS-146), panel de pendientes por aprobar (3/5,
+ * `SolicitudesPanel`) y gráficas de barras horizontales por área y por plataforma (2/5). Datos de
  * `GET /access-requests/inbox/stats` y `GET /stats` con `usePolling` y el intervalo de
- * preferencia. La tabla de cada estado es `ApprovalsInbox` (otra sección de la URL).
+ * preferencia. El historial con filtros es `ApprovalsInbox` (otra sección de la URL).
  */
 
 import type { InboxStats } from '@/lib/access/types';
 import { requestsApi } from '@/lib/access/requests';
 import { usePolling } from '@/lib/use-polling';
-import { useDisenoTarjetas } from '../dashboard/use-diseno-tarjetas';
 import { GraficaBarras } from '../dashboard/grafica-barras';
-import { TarjetaIndicador } from '../dashboard/tarjeta-indicador';
 import { api } from '@/lib/api';
 import type { Stats } from '@/lib/types';
 import { Button } from '../form';
 import { useSession } from '../session-provider';
-import { ErrorNote, Skeleton } from '../ui';
+import { CLASES_ESQUELETO, ErrorNote } from '../ui';
 import { DonaAreas } from './dona-areas';
+import { DonaConectores } from './dona-conectores';
 import { DonaEstados } from './dona-estados';
+import { DonaUsuarios } from './dona-usuarios';
 import { SolicitudesPanel } from './solicitudes-panel';
 import { listLoadError } from './request-errors';
 
@@ -35,7 +35,6 @@ export const RUTA_SOLICITUDES = '/approvals';
  * falla) solo queda la dona.
  */
 function Contenido({ stats, panel }: { stats: InboxStats; panel: Stats | null }) {
-  const diseno = useDisenoTarjetas();
   const porArea = stats.by_area.slice(0, MAX_BARRAS).map((fila) => (
     { id: fila.area_id, etiqueta: fila.area, cantidad: fila.count }));
   const porPlataforma = stats.by_platform.slice(0, MAX_BARRAS).map((fila) => (
@@ -47,29 +46,25 @@ function Contenido({ stats, panel }: { stats: InboxStats; panel: Stats | null })
       <div className="grid w-full grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
         <DonaEstados stats={stats} />
         <DonaAreas stats={stats} />
-        {panel?.connectors !== undefined ? (
-          <TarjetaIndicador
-            indicador="connectors"
-            valor={panel.connectors}
-            desglose={panel.desglose?.connectors}
-            diseno={diseno}
-          />
-        ) : null}
+        {/* DIS-150: Usuarios antes que Conectores (pedido del dueño). */}
         {panel?.users !== undefined ? (
-          <TarjetaIndicador
-            indicador="users_by_role"
-            valor={panel.users}
-            desglose={panel.desglose?.users_by_role}
-            diseno={diseno}
-          />
+          <DonaUsuarios valor={panel.users} desglose={panel.desglose?.users_by_role} />
+        ) : null}
+        {panel?.connectors !== undefined ? (
+          <DonaConectores valor={panel.connectors} desglose={panel.desglose?.connectors} />
         ) : null}
       </div>
 
       <div className="grid w-full flex-1 min-h-0 grid-cols-1 gap-4 lg:grid-cols-5">
-        <div className="flex flex-col gap-4 lg:col-span-3">
+        {/* DIS-141: en lugar de la dona por estado, las pendientes con aprobar/rechazar. */}
+        <div className="flex min-h-0 lg:col-span-3">
+          <SolicitudesPanel />
+        </div>
+        <div className="flex min-h-0 flex-col gap-4 lg:col-span-2">
           <GraficaBarras
-            titulo="Solicitudes por área"
-            subtitulo={`Las ${MAX_BARRAS} áreas con más solicitudes`}
+            titulo="Áreas"
+            etiqueta="Solicitudes por área"
+            subtitulo={`Las ${MAX_BARRAS} con más solicitudes`}
             icono="areas"
             serie="Solicitudes"
             columna="Área"
@@ -78,8 +73,9 @@ function Contenido({ stats, panel }: { stats: InboxStats; panel: Stats | null })
             vacioMensaje="Aún no hay solicitudes en las áreas de tu alcance."
           />
           <GraficaBarras
-            titulo="Solicitudes por plataforma"
-            subtitulo={`Las ${MAX_BARRAS} plataformas con más solicitudes`}
+            titulo="Plataformas"
+            etiqueta="Solicitudes por plataforma"
+            subtitulo={`Las ${MAX_BARRAS} con más solicitudes`}
             icono="plataformas"
             serie="Solicitudes"
             columna="Plataforma"
@@ -89,12 +85,33 @@ function Contenido({ stats, panel }: { stats: InboxStats; panel: Stats | null })
             alterna
           />
         </div>
-        {/* DIS-141: en lugar de la dona por estado, las pendientes con aprobar/rechazar. */}
-        <div className="flex min-h-0 lg:col-span-2">
-          <SolicitudesPanel />
-        </div>
       </div>
     </section>
+  );
+}
+
+const CAJA_ESQUELETO = `${CLASES_ESQUELETO} rounded-xl border border-panel-border`;
+export const MENSAJE_CARGA_RESUMEN = 'Cargando el resumen de solicitudes…';
+
+/**
+ * DIS-155: esqueleto con la misma rejilla que `Contenido` (4 KPI; tabla 3/5 y dos gráficas 2/5)
+ * para que la pantalla no salte al llegar los datos. Un solo `status` para el lector de pantalla.
+ */
+function EsqueletoResumen() {
+  return (
+    <div role="status" aria-label={MENSAJE_CARGA_RESUMEN} className="flex flex-1 min-h-0 flex-col gap-4">
+      <span className="sr-only">{MENSAJE_CARGA_RESUMEN}</span>
+      <div className="grid w-full grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4" aria-hidden="true">
+        {Array.from({ length: 4 }, (_, i) => <div key={i} data-esqueleto="kpi" className={`${CAJA_ESQUELETO} min-h-52`} />)}
+      </div>
+      <div className="grid w-full flex-1 min-h-0 grid-cols-1 gap-4 lg:grid-cols-5" aria-hidden="true">
+        <div data-esqueleto="tabla" className={`${CAJA_ESQUELETO} min-h-96 lg:col-span-3`} />
+        <div className="flex min-h-0 flex-col gap-4 lg:col-span-2">
+          <div data-esqueleto="grafica" className={`${CAJA_ESQUELETO} min-h-64 flex-1`} />
+          <div data-esqueleto="grafica" className={`${CAJA_ESQUELETO} min-h-64 flex-1`} />
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -118,5 +135,5 @@ export function ApprovalsResumen() {
       </div>
     );
   }
-  return <Skeleton variant="tarjeta" count={3} ariaLabel="Cargando el resumen de solicitudes…" />;
+  return <EsqueletoResumen />;
 }

@@ -16,9 +16,11 @@ sin `Sec-Fetch-Site: cross-site`; extraído aquí de FNC-056 en FNC-058).
 Decisión del orquestador (pendiente de validar en la prueba de concepto).
 """
 import logging
+from datetime import timedelta
 
 from flask import Blueprint, jsonify, request
 from flask_login import current_user, login_required
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 
 from app import db
@@ -29,11 +31,16 @@ from app.modules.access_requests import (approvals, catalogo, consultas,
                                          errores, resumen, serializacion)
 from app.modules.access_requests.models import PlatformAccessRequest
 from app.modules.access_requests.services import crear
-from app.modules.access_requests.tipos import ESTADO_PENDIENTE, ESTADOS
+from app.modules.access_requests.tipos import (ESTADO_PENDIENTE, ESTADO_TODAS,
+                                                ESTADOS, HISTORIAL_DIAS,
+                                                HISTORIAL_MAXIMO)
 from app.modules.api.csrf_provisional import escritura_del_portal
 from app.modules.api.helpers import (error_response, leer_cuerpo)
 from app.modules.audit.parametros import (ParametroInvalido, leer_filtros,
                                           leer_paginacion)
+from app.modules.auth.models import User
+from app.modules.core.models import Platform
+from app.modules.provisioning.reloj import ahora
 from app.modules.notifications.access_notifications import (
     notificar_solicitud_aprobada, notificar_solicitud_nueva,
     notificar_solicitud_rechazada)
@@ -148,30 +155,58 @@ def my_requests():
 # Bandeja de aprobación (FNC-057)
 # --------------------------------------------------------------------------- #
 
+def _coincide_busqueda(texto):
+    """FNC-218: nombre o correo del solicitante o nombre de la plataforma,
+    sin distinguir mayúsculas; `%` y `_` se buscan literales."""
+    buscado = texto.lower()
+    return or_(
+        PlatformAccessRequest.requester.has(
+            func.lower(User.nombre).contains(buscado, autoescape=True)),
+        PlatformAccessRequest.requester.has(
+            func.lower(User.email).contains(buscado, autoescape=True)),
+        PlatformAccessRequest.platform.has(
+            func.lower(Platform.name).contains(buscado, autoescape=True)))
+
+
 @access_requests_api_bp.route('/access-requests/inbox')
 @login_required
 @any_admin_required
 def inbox():
     estado = request.args.get('status') or ESTADO_PENDIENTE
-    if estado not in ESTADOS:
+    if estado not in ESTADOS + (ESTADO_TODAS,):
         return _invalido('status')
     try:
+        # `q` con las reglas de auditoría (≤ 100, sin controles), FNC-218.
         filtros = leer_filtros(
             {'area_id': request.args.get('area_id'),
-             'platform_id': request.args.get('platform_id')})
+             'platform_id': request.args.get('platform_id'),
+             'q': request.args.get('q')})
         paginacion = leer_paginacion(request.args)
     except ParametroInvalido as error:
         return _invalido(error.campo)
 
-    consulta = approvals.bandeja(current_user).filter(
-        PlatformAccessRequest.status == estado)
+    consulta = approvals.bandeja(current_user)
+    if estado != ESTADO_TODAS:
+        consulta = consulta.filter(PlatformAccessRequest.status == estado)
+    if filtros.q is not None:
+        consulta = consulta.filter(_coincide_busqueda(filtros.q))
     if filtros.area_id is not None:
         consulta = consulta.filter(
             PlatformAccessRequest.platform.has(area_id=filtros.area_id))
     if filtros.platform_id is not None:
         consulta = consulta.filter(
             PlatformAccessRequest.platform_id == filtros.platform_id)
+    # Historial (todas, aprobadas, rechazadas): últimos HISTORIAL_DIAS días y
+    # como máximo HISTORIAL_MAXIMO registros; pendientes, completas.
+    historial = estado != ESTADO_PENDIENTE
+    if historial:
+        consulta = consulta.filter(PlatformAccessRequest.created_at
+                                   >= ahora() - timedelta(days=HISTORIAL_DIAS))
     total = consulta.order_by(None).count()
+    limite = paginacion.per_page
+    if historial:
+        total = min(total, HISTORIAL_MAXIMO)
+        limite = max(0, min(limite, HISTORIAL_MAXIMO - paginacion.offset))
     # Pendientes: la más antigua primero (contrato); decididas: la más reciente.
     if estado == ESTADO_PENDIENTE:
         orden = (PlatformAccessRequest.created_at.asc(),
@@ -180,7 +215,7 @@ def inbox():
         orden = (PlatformAccessRequest.created_at.desc(),
                  PlatformAccessRequest.id.desc())
     registros = (consulta.order_by(*orden).offset(paginacion.offset)
-                 .limit(paginacion.per_page).all())
+                 .limit(limite).all()) if limite else []
     accesos = serializacion.accesos_de(registros)
     return jsonify({
         'items': [serializacion.solicitud(r, accesos.get(r.id))

@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * KPI «Solicitudes por área» (DIS-144): dona con las áreas que más solicitudes tienen
- * (`inbox/stats.by_area`, ya ordenado) y el resto agrupado en «Otras». Los colores son los
- * tokens de los indicadores existentes, uno por serie.
+ * KPI «Pendientes por área» (DIS-144, DIS-145; título corto en DIS-151): dona con las áreas que más solicitudes
+ * pendientes tienen (`inbox/stats.pending_by_area`, ya ordenado; v1.4) y el resto agrupado en
+ * «Otras». Los colores son los tokens de los indicadores existentes, uno por serie.
  */
 
 import type { InboxStats } from '@/lib/access/types';
@@ -29,7 +29,7 @@ export const NOMBRE_OTRAS = 'Otras';
 
 /** Filas de la dona: hasta 5 áreas; con más, 4 áreas y «Otras» con la suma del resto. */
 export function filasPorArea(stats: InboxStats): FilaDona[] {
-  const areas = stats.by_area;
+  const areas = stats.pending_by_area ?? [];
   const caben = areas.length > SERIES_AREAS.length ? SERIES_AREAS.length - 1 : areas.length;
   const filas: FilaDona[] = areas.slice(0, caben).map((fila, i) => (
     { clave: `area-${fila.area_id}`, nombre: fila.area, cantidad: fila.count, ...SERIES_AREAS[i] }));
@@ -43,12 +43,14 @@ export function filasPorArea(stats: InboxStats): FilaDona[] {
 export function DonaAreas({ stats }: { stats: InboxStats }) {
   return (
     <DonaKpi
-      titulo="Solicitudes por área"
+      titulo="Pendientes por área"
+      etiqueta="Solicitudes pendientes por área"
+      textoTotal="por aprobar"
       icono="areas"
       paleta={PALETA_AREAS}
       filas={filasPorArea(stats)}
-      vacioTitulo="Sin solicitudes por área"
-      vacioMensaje="Aún no hay solicitudes en las áreas de tu alcance."
+      vacioTitulo="Sin solicitudes pendientes"
+      vacioMensaje="No hay solicitudes pendientes en las áreas de tu alcance."
     />
   );
 }
