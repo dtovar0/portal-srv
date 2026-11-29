@@ -4,6 +4,8 @@ ESTADO_PENDIENTE = 'pendiente'
 ESTADO_APROBADA = 'aprobada'
 ESTADO_RECHAZADA = 'rechazada'
 ESTADOS = (ESTADO_PENDIENTE, ESTADO_APROBADA, ESTADO_RECHAZADA)
+# Filtro de la bandeja (FNC-218): sin filtro de estado, para el historial.
+ESTADO_TODAS = 'todas'
 
 # Valor de `slot_pendiente` mientras la solicitud está pendiente (NULL al
 # decidirse: MySQL y SQLite admiten varios NULL en un índice único).
