@@ -21,6 +21,7 @@ import { CapsulePager } from './capsule-pager';
 import { DataTable } from './data-table';
 import { Button, ConfirmDialog } from './form';
 import { Icono } from './icono';
+import { SelectorToolbar, type OpcionSelectorToolbar } from './selector-toolbar';
 import { PageHeader } from './page-header';
 import { columnasPlataformas, sinEnlaceWeb } from './platforms/platform-columns';
 import { MissingLinkNote } from './platforms/missing-link-note';
@@ -92,6 +93,14 @@ export function guardarDimGrid(clave: string, valor: number): void {
     /* almacenamiento bloqueado */
   }
 }
+
+/** Opciones del filtro de estado de Áreas (DIS-159); el punto de color distingue Activas de Inactivas. */
+// DIS-159: puntos con los tonos de texto (`*-text`): 3:1 sobre botón y opción (también la elegida) en los dos temas.
+const OPCIONES_ESTADO_AREAS: OpcionSelectorToolbar<'todos' | 'activo' | 'inactivo'>[] = [
+  { valor: 'todos', texto: 'Todos' },
+  { valor: 'activo', texto: 'Activas', adorno: <span className="size-2 shrink-0 rounded-full bg-success-text" /> },
+  { valor: 'inactivo', texto: 'Inactivas', adorno: <span className="size-2 shrink-0 rounded-full bg-warning-text" /> },
+];
 
 export function PlatformAdmin({ initialAreaId }: { initialAreaId?: number | null } = {}) {
   return (
@@ -209,8 +218,6 @@ function PlatformAdminContent({ initialAreaId }: { initialAreaId?: number | null
 
   // Filtro de estado para Áreas (Sección 1): todos | activo | inactivo
   const [filtroEstado, setFiltroEstado] = useState<'todos' | 'activo' | 'inactivo'>('todos');
-  const [menuEstadoAbierto, setMenuEstadoAbierto] = useState(false);
-  const estadoRef = useRef<HTMLDivElement>(null);
 
   // Configuración de dimensiones de Cuadrícula (Sección 1): 2..4 filas x 2..4 columnas (persistido en navegador)
   // Una combinación guardada que ya no se ofrece (p. ej. 2×4) vuelve a la de por omisión.
@@ -313,23 +320,16 @@ function PlatformAdminContent({ initialAreaId }: { initialAreaId?: number | null
     guardarForzarDisenoPlataforma(forzar);
   }, []);
 
-  // Cerrar menús con click fuera o Escape
+  // Cerrar el menú de cuadrícula con click fuera o Escape (el filtro de estado lo maneja SelectorToolbar)
   useEffect(() => {
-    if (!menuEstadoAbierto && !menuGridAbierto) return;
+    if (!menuGridAbierto) return;
     function handleClickOutside(e: MouseEvent) {
-      const target = e.target as Node;
-      if (menuEstadoAbierto && estadoRef.current && !estadoRef.current.contains(target)) {
-        setMenuEstadoAbierto(false);
-      }
-      if (menuGridAbierto && gridRef.current && !gridRef.current.contains(target)) {
+      if (gridRef.current && !gridRef.current.contains(e.target as Node)) {
         setMenuGridAbierto(false);
       }
     }
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        setMenuEstadoAbierto(false);
-        setMenuGridAbierto(false);
-      }
+      if (e.key === 'Escape') setMenuGridAbierto(false);
     }
     document.addEventListener('mousedown', handleClickOutside);
     document.addEventListener('keydown', handleKeyDown);
@@ -337,7 +337,7 @@ function PlatformAdminContent({ initialAreaId }: { initialAreaId?: number | null
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [menuEstadoAbierto, menuGridAbierto]);
+  }, [menuGridAbierto]);
 
   const AREAS_PER_PAGE = gridFilas * gridColumnas;
 
@@ -383,6 +383,13 @@ function PlatformAdminContent({ initialAreaId }: { initialAreaId?: number | null
   const pendientesPorArea = useMemo(() => {
     const mapa: Record<number, number> = {};
     for (const fila of resumenSolicitudes.data?.pending_by_area ?? []) mapa[fila.area_id] = fila.count;
+    return mapa;
+  }, [resumenSolicitudes.data]);
+  // DIS-161: pendientes por plataforma (FNC-219); sin datos la columna no se muestra.
+  const pendientesPorPlataforma = useMemo(() => {
+    if (!resumenSolicitudes.data) return undefined;
+    const mapa: Record<number, number> = {};
+    for (const fila of resumenSolicitudes.data.pending_by_platform ?? []) mapa[fila.platform_id] = fila.count;
     return mapa;
   }, [resumenSolicitudes.data]);
 
@@ -575,12 +582,13 @@ function PlatformAdminContent({ initialAreaId }: { initialAreaId?: number | null
         puedeEditarEstado: Boolean(session?.permissions.is_admin || session?.permissions.is_area_admin),
         actualizarEstado: (platform, status) => api.updatePlatform(platform.id, { status }),
         onEstadoCambiado: () => recargarPlataformas.current(),
+        pendientes: pendientesPorPlataforma,
       }),
     // `toggleSelectAllPlatforms` solo lee `allSelected` y `allDisplayPlatformIds` (ya en las
     // dependencias) y usa el setter funcional: no hay dato viejo; agregarla recrearía las
     // columnas en cada render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activeSelectedPlatformIds, allSelected, someSelected, allDisplayPlatformIds, session?.permissions.is_admin, session?.permissions.is_area_admin],
+    [activeSelectedPlatformIds, allSelected, someSelected, allDisplayPlatformIds, session?.permissions.is_admin, session?.permissions.is_area_admin, pendientesPorPlataforma],
   );
 
   async function remove() {
@@ -713,122 +721,19 @@ function PlatformAdminContent({ initialAreaId }: { initialAreaId?: number | null
                 />
               </button>
 
-              {/* Botón 1: Filtrar por estado */}
-              <div ref={estadoRef} className="relative">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuEstadoAbierto((prev) => !prev);
-                    setMenuGridAbierto(false);
-                  }}
-                  aria-haspopup="listbox"
-                  aria-expanded={menuEstadoAbierto}
-                  aria-label={`Filtrar por estado: actual ${filtroEstado}`}
-                  className={`inline-flex h-12 min-h-12 w-48 min-w-48 items-center justify-between gap-2 rounded-xl border px-3.5 text-xs font-semibold shadow-xs transition-all duration-rapida cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                    menuEstadoAbierto
-                      ? 'border-primary bg-primary/10 text-primary-text ring-2 ring-primary/20 shadow-1'
-                      : filtroEstado !== 'todos'
-                      ? 'border-primary/60 bg-superficie text-primary-text hover:border-primary hover:bg-superficie/80 hover:shadow-1'
-                      : 'border-panel-border bg-fondo text-body-text hover:border-primary/50 hover:bg-superficie hover:shadow-1'
-                  }`}
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Icono nombre="inventario" tamano="sm" ariaHidden={true} className="text-primary-text shrink-0" />
-                    <span className="flex items-center gap-1.5 whitespace-nowrap">
-                      <span className="text-label font-medium">Estado:</span>
-                      <span className="font-bold text-body-text">
-                        {filtroEstado === 'todos'
-                          ? 'Todos'
-                          : filtroEstado === 'activo'
-                          ? 'Activas'
-                          : 'Inactivas'}
-                      </span>
-                      {filtroEstado === 'activo' ? (
-                        <span className="size-1.5 rounded-full bg-success shrink-0" />
-                      ) : filtroEstado === 'inactivo' ? (
-                        <span className="size-1.5 rounded-full bg-warning shrink-0" />
-                      ) : null}
-                    </span>
-                  </div>
-                  <Icono
-                    nombre="chevron-abajo"
-                    tamano="xs"
-                    ariaHidden={true}
-                    className={`shrink-0 transition-transform duration-rapida ${
-                      menuEstadoAbierto ? 'rotate-180 text-primary-text' : 'text-label'
-                    }`}
-                  />
-                </button>
-
-                {menuEstadoAbierto ? (
-                  <div
-                    role="listbox"
-                    aria-label="Opciones de estado"
-                    className="absolute right-0 top-full mt-1.5 z-50 w-48 rounded-xl border border-panel-border bg-panel-fill p-1.5 shadow-2 backdrop-blur-md"
-                  >
-                    <button
-                      type="button"
-                      role="option"
-                      aria-selected={filtroEstado === 'todos'}
-                      onClick={() => {
-                        setFiltroEstado('todos');
-                        setPageAreas(1);
-                        setMenuEstadoAbierto(false);
-                      }}
-                      className={`flex w-full min-h-12 items-center justify-between rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
-                        filtroEstado === 'todos'
-                          ? 'bg-primary/15 text-primary-text font-bold'
-                          : 'text-body-text hover:bg-surface-container'
-                      }`}
-                    >
-                      <span>Todos</span>
-                      {filtroEstado === 'todos' ? <Icono nombre="aprobar" tamano="sm" /> : null}
-                    </button>
-                    <button
-                      type="button"
-                      role="option"
-                      aria-selected={filtroEstado === 'activo'}
-                      onClick={() => {
-                        setFiltroEstado('activo');
-                        setPageAreas(1);
-                        setMenuEstadoAbierto(false);
-                      }}
-                      className={`flex w-full min-h-12 items-center justify-between rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
-                        filtroEstado === 'activo'
-                          ? 'bg-primary/15 text-primary-text font-bold'
-                          : 'text-body-text hover:bg-surface-container'
-                      }`}
-                    >
-                      <span className="flex items-center gap-1.5">
-                        <span className="size-2 rounded-full bg-success" />
-                        <span>Activas</span>
-                      </span>
-                      {filtroEstado === 'activo' ? <Icono nombre="aprobar" tamano="sm" /> : null}
-                    </button>
-                    <button
-                      type="button"
-                      role="option"
-                      aria-selected={filtroEstado === 'inactivo'}
-                      onClick={() => {
-                        setFiltroEstado('inactivo');
-                        setPageAreas(1);
-                        setMenuEstadoAbierto(false);
-                      }}
-                      className={`flex w-full min-h-12 items-center justify-between rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
-                        filtroEstado === 'inactivo'
-                          ? 'bg-primary/15 text-primary-text font-bold'
-                          : 'text-body-text hover:bg-surface-container'
-                      }`}
-                    >
-                      <span className="flex items-center gap-1.5">
-                        <span className="size-2 rounded-full bg-warning" />
-                        <span>Inactivas</span>
-                      </span>
-                      {filtroEstado === 'inactivo' ? <Icono nombre="aprobar" tamano="sm" /> : null}
-                    </button>
-                  </div>
-                ) : null}
-              </div>
+              {/* Filtrar por estado (DIS-159: SelectorToolbar reutilizable) */}
+              <SelectorToolbar<'todos' | 'activo' | 'inactivo'>
+                id="filtro-estado-areas"
+                etiqueta="Estado"
+                icono="inventario"
+                valor={filtroEstado}
+                opciones={OPCIONES_ESTADO_AREAS}
+                onChange={(v) => {
+                  setFiltroEstado(v);
+                  setPageAreas(1);
+                }}
+                ariaLabel="Filtrar las áreas por estado"
+              />
 
               {/* Botón 2: Configurar cuadrícula (2..4 filas x 2..4 columnas) */}
               <div ref={gridRef} className="relative">
@@ -836,7 +741,6 @@ function PlatformAdminContent({ initialAreaId }: { initialAreaId?: number | null
                   type="button"
                   onClick={() => {
                     setMenuGridAbierto((prev) => !prev);
-                    setMenuEstadoAbierto(false);
                   }}
                   aria-haspopup="true"
                   aria-expanded={menuGridAbierto}
@@ -962,7 +866,8 @@ function PlatformAdminContent({ initialAreaId }: { initialAreaId?: number | null
                       area={area}
                       conteo={conteoPorArea[area.id] ?? 0}
                       plataformas={plataformasPorArea[area.id] ?? []}
-                      pendientes={pendientesPorArea[area.id] ?? 0}
+                      pendientes={resumenSolicitudes.data ? (pendientesPorArea[area.id] ?? 0) : undefined}
+                      mostrarAdministradores
                       onSelect={handleSelectArea}
                       puedeEditar={isSuperadmin || managedAreaIds.has(area.id)}
                       actualizarEstado={(status) => api.updateArea(area.id, { status })}

@@ -18,7 +18,7 @@ vi.mock('@/lib/access/grants', () => ({ grantsApi: { mine: vi.fn() } }));
 vi.mock('@/lib/access/inventory', () => ({ inventoryApi: { list: vi.fn() } }));
 vi.mock('@/lib/api', async (original) => ({
   ...(await original<typeof import('@/lib/api')>()),
-  api: { areas: vi.fn(), platforms: vi.fn() },
+  api: { areas: vi.fn(), platforms: vi.fn(), authContext: vi.fn().mockResolvedValue({}) },
 }));
 vi.mock('@/components/session-provider', () => ({
   useSession: () => ({
@@ -41,11 +41,13 @@ import { requestsApi } from '@/lib/access/requests';
 import { ApprovalsInbox } from '@/components/access/approvals-inbox';
 import { idDeUrl, rutaConFiltro, valorPermitido } from '@/components/access/filtro-url';
 import { Inventory } from '@/components/access/inventory';
+import { valorSelector } from '../../utils/selector-toolbar';
 import { MyRequestsView } from '@/components/access/my-requests-view';
 
 const VACIA: Paginated<never> = { items: [], page: 1, per_page: 25, total: 0 };
 
 beforeEach(() => {
+  window.sessionStorage.clear(); // DIS-163: filtros del Historial por pestaña.
   vi.clearAllMocks();
   url.consulta = '';
   vi.mocked(requestsApi.mine).mockResolvedValue(VACIA);
@@ -121,10 +123,10 @@ describe('/approvals', () => {
 
   it('DIS-137: area_id de la URL filtra la bandeja por área', async () => {
     url.consulta = 'status=pendiente&area_id=3';
-    render(<ApprovalsInbox estadoFijo="pendiente" />);
+    render(<ApprovalsInbox />);
     await waitFor(() => expect(requestsApi.inbox).toHaveBeenCalledWith(
       expect.objectContaining({ status: 'pendiente', area_id: 3 })));
-    expect((screen.getByLabelText('Filtrar la bandeja por área') as HTMLSelectElement).value).toBe('3');
+    expect(valorSelector('Filtrar la bandeja por área')).toBe('Finanzas');
   });
 
   it('DIS-137: area_id inválido se ignora', async () => {

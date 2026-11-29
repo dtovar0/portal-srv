@@ -128,7 +128,7 @@ const REGLAS_CSS: Regla[] = [
 
 const REGLAS_TS: Regla[] = [
   ...REGLAS_TAILWIND,
-  { patron: /\bfontSize\s*[:=]\s*\{?\s*['"`]?([^,}'"`\s)]+)/g, valor: (m) => m[1], numeroEsPx: true },
+  { patron: /\bfontSize\s*[:=]\s*\{?\s*['"`]?(var\(\s*--[\w-]+\s*\)|[^,}'"`\s)]+)/g, valor: (m) => m[1], numeroEsPx: true },
   { patron: /(?<![\w-])font-size\s*=\s*\{?\s*['"`]?([^'"`}\s]+)/g, valor: (m) => m[1], numeroEsPx: true },
   { patron: /(?<![\w-[])font-size\s*:\s*([^;'"`}\]]+)/g, valor: (m) => m[1] },
 ];

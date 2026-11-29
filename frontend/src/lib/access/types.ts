@@ -88,10 +88,19 @@ export interface AccessRequestInput {
   justification?: string | null;
 }
 
+/** Estado de la bandeja: `todas` = sin filtro de estado (contrato `solicitudes.md` 1.5, FNC-218). */
+export type InboxStatus = RequestStatus | 'todas';
+
 export interface RequestListParams extends PageParams {
   status?: RequestStatus;
   area_id?: number;
   platform_id?: number;
+}
+
+/** Parámetros de `GET /access-requests/inbox`; `q` busca en solicitante, correo y plataforma. */
+export interface InboxListParams extends Omit<RequestListParams, 'status'> {
+  status?: InboxStatus;
+  q?: string;
 }
 
 // --- Accesos e inventario (accesos.md) ---
@@ -334,4 +343,6 @@ export interface InboxStats {
   by_platform: { platform_id: number; platform: string; area: string; count: number }[];
   /** v1.4 (FNC-212): solo `pendiente` por área; lo usa la tarjeta de área (DIS-137). */
   pending_by_area?: { area_id: number; area: string; count: number }[];
+  /** v1.6 (FNC-219): pendientes por plataforma, mismo alcance que la bandeja; solo `count > 0`. */
+  pending_by_platform?: { platform_id: number; platform: string; area_id: number; area: string; count: number }[];
 }
