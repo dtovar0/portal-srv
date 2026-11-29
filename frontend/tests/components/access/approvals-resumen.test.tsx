@@ -10,17 +10,17 @@ import { ToastProvider } from '@/components/toast';
 import type { AccessRequest, InboxStats } from '@/lib/access/types';
 import { crearRaiz, simularCajas } from '../../utils/dom-simulado';
 
-const url = { consulta: '' };
+const url = { consulta: '', ruta: '/approvals' };
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(url.consulta),
-  usePathname: () => '/approvals',
+  usePathname: () => url.ruta,
 }));
 vi.mock('@/lib/access/requests', () => ({
   requestsApi: { inbox: vi.fn(), inboxStats: vi.fn(), approve: vi.fn(), reject: vi.fn() },
 }));
 vi.mock('@/lib/api', async (original) => ({
   ...(await original<typeof import('@/lib/api')>()),
-  api: { areas: vi.fn().mockResolvedValue([]), stats: vi.fn() },
+  api: { areas: vi.fn().mockResolvedValue([]), platforms: vi.fn().mockResolvedValue([]), stats: vi.fn(), authContext: vi.fn().mockResolvedValue({}) },
 }));
 vi.mock('@/components/session-provider', () => ({
   useSession: () => ({
@@ -40,6 +40,9 @@ import { ApprovalsView } from '@/components/access/approvals-view';
 import { MAX_BARRAS } from '@/components/access/approvals-resumen';
 import { SOLICITUDES_POR_PAGINA } from '@/components/access/solicitudes-panel';
 import { NOMBRE_OTRAS, filasPorArea } from '@/components/access/dona-areas';
+import { filasConectores } from '@/components/access/dona-conectores';
+import { filasUsuarios } from '@/components/access/dona-usuarios';
+import { PAR_DOS_SERIES } from '@/components/dashboard/dona-kpi';
 import { ApiError, api } from '@/lib/api';
 import type { Stats } from '@/lib/types';
 
@@ -54,6 +57,7 @@ const STATS: InboxStats = {
   by_status: { pendiente: 3, aprobada: 7, rechazada: 2 },
   by_area: [{ area_id: 3, area: 'Finanzas', count: 8 }, { area_id: 4, area: 'Ventas', count: 4 }],
   by_platform: [{ platform_id: 12, platform: 'Contabilidad', area: 'Finanzas', count: 5 }],
+  pending_by_area: [{ area_id: 3, area: 'Finanzas', count: 2 }, { area_id: 4, area: 'Ventas', count: 1 }],
 };
 const BASE: AccessRequest = {
   ...MOCK_REQUEST, id: 41, status: 'pendiente', rejection_reason: null, decided_at: null, decided_by: null,
@@ -64,6 +68,8 @@ function render_() {
 }
 
 beforeEach(() => {
+  window.sessionStorage.clear(); // DIS-163: filtros del Historial por pestaña.
+  url.ruta = '/approvals';
   // recharts (`ResponsiveContainer`) necesita ResizeObserver, que jsdom no trae.
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   simularCajas();
@@ -89,11 +95,19 @@ describe('DIS-131: resumen', () => {
     expect(items[0]).toContain('25 %');
     expect(items[1]).toContain('58 %');
     expect(items[2]).toContain('17 %');
-    const conectores = await screen.findByRole('group', { name: 'Conectores' });
-    expect(within(conectores).getAllByText('4').length).toBeGreaterThan(0);
-    const usuarios = screen.getByRole('group', { name: 'Usuarios' });
-    expect(within(usuarios).getAllByText('9').length).toBeGreaterThan(0);
-    expect(usuarios.textContent).toMatch(/administradores/);
+    // DIS-146: conectores y usuarios con el mismo diseño de dona (título, «N en total», leyenda con % ).
+    const conectores = await screen.findByRole('list', { name: 'Conectores' });
+    const filasConectores = within(conectores).getAllByRole('listitem').map((li) => li.textContent);
+    expect(filasConectores[0]).toContain('Asociados');
+    expect(filasConectores[0]).toContain('75 %');
+    expect(filasConectores[1]).toContain('Sin asociar');
+    const usuarios = screen.getByRole('list', { name: 'Usuarios' });
+    const filasUsuarios = within(usuarios).getAllByRole('listitem').map((li) => li.textContent);
+    expect(filasUsuarios[0]).toContain('Usuarios');
+    expect(filasUsuarios[0]).toContain('67 %');
+    expect(filasUsuarios[1]).toContain('Administradores');
+    expect(screen.getByText('4 en total')).toBeTruthy();
+    expect(screen.getByText('9 en total')).toBeTruthy();
     expect(screen.queryByRole('group', { name: 'Aprobadas' })).toBeNull();
     expect(screen.queryByRole('group', { name: 'Rechazadas' })).toBeNull();
     expect(screen.queryByRole('link', { name: /^Abrir solicitudes/ })).toBeNull();
@@ -102,13 +116,13 @@ describe('DIS-131: resumen', () => {
   it('DIS-141: sin conectores en /stats (admin de área) no hay KPI de conectores; si /stats falla solo queda la dona', async () => {
     vi.mocked(api.stats).mockResolvedValue({ ...PANEL, connectors: undefined });
     render_();
-    await screen.findByRole('group', { name: 'Usuarios' });
-    expect(screen.queryByRole('group', { name: 'Conectores' })).toBeNull();
+    await screen.findByRole('list', { name: 'Usuarios' });
+    expect(screen.queryByRole('list', { name: 'Conectores' })).toBeNull();
     cleanup();
     vi.mocked(api.stats).mockRejectedValue(new ApiError(500, 'x'));
     render_();
     await screen.findByRole('list', { name: 'Solicitudes por estado' });
-    expect(screen.queryByRole('group', { name: 'Usuarios' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Usuarios' })).toBeNull();
   });
 
   it('DIS-141: panel «Solicitudes»: pendientes, 8 por página, usuario, área/plataforma, fecha y acciones', async () => {
@@ -154,11 +168,84 @@ describe('DIS-131: resumen', () => {
 
   it('gráficas por área y plataforma con su tabla alternativa', async () => {
     render_();
-    // DIS-144: también el KPI de dona lleva ese título.
-    expect((await screen.findAllByRole('heading', { name: 'Solicitudes por área' })).length).toBe(2);
-    expect(screen.getByRole('heading', { name: 'Solicitudes por plataforma' })).toBeTruthy();
+    // DIS-145: la dona es «pendientes por área»; «Solicitudes por área» queda solo en las barras.
+    expect((await screen.findAllByRole('heading', { name: 'Áreas' })).length).toBe(1);
+    expect(screen.getByRole('heading', { name: 'Pendientes por área' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Plataformas' })).toBeTruthy();
     expect(screen.getByRole('table', { name: 'Solicitudes por área' })).toBeTruthy();
     expect(screen.getByText('Contabilidad')).toBeTruthy();
+  });
+
+  it('DIS-147: la tabla de pendientes va antes (3/5) que las gráficas (2/5)', async () => {
+    render_();
+    const grafica = await screen.findByRole('heading', { name: 'Áreas' });
+    const tabla = screen.getByRole('heading', { level: 3, name: 'Por aprobar' });
+    expect(tabla.compareDocumentPosition(grafica) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(tabla.closest('.lg\\:col-span-3')).toBeTruthy();
+    expect(grafica.closest('.lg\\:col-span-2')).toBeTruthy();
+  });
+
+  it('DIS-152: Conectores y Usuarios usan el par de colores con luminancia separada', () => {
+    const puntos = [PAR_DOS_SERIES.primera.punto, PAR_DOS_SERIES.segunda.punto];
+    expect(filasConectores(4, { parte: 3, resto: 1 }).map((f) => f.punto)).toEqual(puntos);
+    expect(filasUsuarios(9, { parte: 6, resto: 3 }).map((f) => f.punto)).toEqual(puntos);
+  });
+
+  it('DIS-152: sin desglose, Conectores y Usuarios muestran el total en vez de ocultarse', async () => {
+    vi.mocked(api.stats).mockResolvedValue({ ...PANEL, desglose: undefined });
+    render_();
+    const conectores = await screen.findByRole('list', { name: 'Conectores' });
+    expect(within(conectores).getAllByRole('listitem')[0].textContent).toContain('Total');
+    const usuarios = screen.getByRole('list', { name: 'Usuarios' });
+    expect(within(usuarios).getAllByRole('listitem')[0].textContent).toContain('9');
+    expect(screen.getByText('4 en total')).toBeTruthy();
+  });
+
+  it('DIS-151: los títulos del Resumen no repiten «Solicitudes» y Pendientes por área dice «N por aprobar»', async () => {
+    render_();
+    await screen.findByRole('list', { name: 'Conectores' });
+    const resumen = screen.getByRole('region', { name: 'Resumen de solicitudes' });
+    const titulos = within(resumen).getAllByRole('heading', { level: 3 }).map((h) => h.textContent ?? '');
+    expect(titulos.length).toBeGreaterThan(0);
+    titulos.forEach((t) => expect(t).not.toMatch(/^Solicitudes/));
+    expect(screen.getByText('3 por aprobar')).toBeTruthy();
+  });
+
+  it('DIS-155: mientras carga, el esqueleto tiene la forma del Resumen (4 KPI, tabla y 2 gráficas)', async () => {
+    vi.mocked(requestsApi.inboxStats).mockReturnValue(new Promise(() => {}));
+    const { container } = render_();
+    expect(await screen.findByRole('status', { name: 'Cargando el resumen de solicitudes…' })).toBeTruthy();
+    expect(container.querySelectorAll('[data-esqueleto="kpi"]')).toHaveLength(4);
+    expect(container.querySelectorAll('[data-esqueleto="tabla"]')).toHaveLength(1);
+    expect(container.querySelectorAll('[data-esqueleto="grafica"]')).toHaveLength(2);
+  });
+
+  it('DIS-154: listas y tablas con nombre accesible completo y leyenda que no desborda', async () => {
+    render_();
+    const estado = await screen.findByRole('list', { name: 'Solicitudes por estado' });
+    expect(screen.getByRole('list', { name: 'Solicitudes pendientes por área' })).toBeTruthy();
+    expect(screen.getByRole('table', { name: 'Solicitudes por área' })).toBeTruthy();
+    expect(screen.getByRole('table', { name: 'Solicitudes por plataforma' })).toBeTruthy();
+    within(estado).getAllByRole('listitem').forEach((li) => expect(li.className).toContain('min-w-0'));
+  });
+
+  it('DIS-150: en la fila de KPI, Usuarios va antes que Conectores', async () => {
+    render_();
+    const conectores = await screen.findByRole('list', { name: 'Conectores' });
+    const usuarios = screen.getByRole('list', { name: 'Usuarios' });
+    expect(usuarios.compareDocumentPosition(conectores) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('DIS-149: las gráficas se encogen con su columna (sin alto mínimo por filas ni scroll de página)', async () => {
+    const muchas = Array.from({ length: MAX_BARRAS }, (_, i) => (
+      { platform_id: i + 1, platform: `Plataforma ${i + 1}`, area: 'Finanzas', count: 10 - i }));
+    vi.mocked(requestsApi.inboxStats).mockResolvedValue({ ...STATS, by_platform: muchas });
+    const { container } = render_();
+    const grafica = await screen.findByRole('heading', { name: 'Áreas' });
+    expect(grafica.closest('.lg\\:col-span-2')?.className).toContain('min-h-0');
+    const contenedores = container.querySelectorAll<HTMLElement>('.recharts-responsive-container');
+    expect(contenedores.length).toBeGreaterThan(0);
+    contenedores.forEach((c) => expect(c.getAttribute('style') ?? '').not.toMatch(/min-height/));
   });
 
   it('recorta las gráficas al máximo de barras', async () => {
@@ -172,10 +259,11 @@ describe('DIS-131: resumen', () => {
 
   it('sin solicitudes: estados vacíos y panel sin pendientes', async () => {
     vi.mocked(requestsApi.inboxStats).mockResolvedValue({
-      total: 0, by_status: { pendiente: 0, aprobada: 0, rechazada: 0 }, by_area: [], by_platform: [],
+      total: 0, by_status: { pendiente: 0, aprobada: 0, rechazada: 0 }, by_area: [], by_platform: [], pending_by_area: [],
     });
     render_();
-    expect((await screen.findAllByText('Sin solicitudes por área')).length).toBe(2);
+    expect(await screen.findByText('Sin solicitudes por área')).toBeTruthy();
+    expect(screen.getByText('Sin solicitudes pendientes')).toBeTruthy();
     expect(screen.getByText('Sin solicitudes por plataforma')).toBeTruthy();
     vi.mocked(requestsApi.inbox).mockResolvedValue({ items: [], page: 1, per_page: 8, total: 0 });
     expect(screen.getByText('Sin solicitudes')).toBeTruthy();
@@ -204,16 +292,25 @@ describe('DIS-131: resumen', () => {
 });
 
 describe('DIS-131: tablas por estado (`?status=`)', () => {
-  it('pendientes: tabla con Aprobar/Rechazar, sin selector de estado y con Volver', async () => {
+  it('DIS-163: `/approvals/historial` sin parámetros abre el Historial (URL limpia)', async () => {
+    url.ruta = '/approvals/historial';
+    url.consulta = '';
+    render_();
+    expect(await screen.findByText('Ana Ruiz')).toBeTruthy();
+    expect(screen.getByLabelText('Filtrar la bandeja por estado')).toBeTruthy();
+    expect(requestsApi.inboxStats).not.toHaveBeenCalled();
+  });
+
+  it('pendientes: tabla con Aprobar/Rechazar, filtros (DIS-156) y Volver en la barra', async () => {
     url.consulta = 'status=pendiente';
     render_();
-    const fila = await screen.findByRole('listitem', { name: /Solicitud de Ana Ruiz/ });
-    expect(requestsApi.inbox).toHaveBeenCalledWith({ status: 'pendiente', area_id: undefined, page: 1 });
+    const fila = (await screen.findByText('Ana Ruiz')).closest('tr') as HTMLElement;
+    expect(requestsApi.inbox).toHaveBeenCalledWith({ status: 'pendiente', area_id: undefined, page: 1, per_page: 8 });
     expect(within(fila).getByRole('button', { name: /Aprobar/ })).toBeTruthy();
     expect(within(fila).getByRole('button', { name: /Rechazar/ })).toBeTruthy();
-    expect(screen.queryByLabelText('Filtrar la bandeja por estado')).toBeNull();
+    expect(screen.getByLabelText('Filtrar la bandeja por estado')).toBeTruthy();
     expect(screen.getByLabelText('Filtrar la bandeja por área')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Volver' }).getAttribute('href')).toBe('/approvals');
+    expect(screen.getByRole('link', { name: 'Volver al resumen de Solicitudes' }).getAttribute('href')).toBe('/approvals');
     expect(requestsApi.inboxStats).not.toHaveBeenCalled();
   });
 
@@ -226,8 +323,8 @@ describe('DIS-131: tablas por estado (`?status=`)', () => {
         page: 1, per_page: 25, total: 1,
       });
       render_();
-      const fila = await screen.findByRole('listitem', { name: /Solicitud de Ana Ruiz/ });
-      await waitFor(() => expect(requestsApi.inbox).toHaveBeenCalledWith({ status: estado, area_id: undefined, page: 1 }));
+      const fila = (await screen.findByText('Ana Ruiz')).closest('tr') as HTMLElement;
+      await waitFor(() => expect(requestsApi.inbox).toHaveBeenCalledWith({ status: estado, area_id: undefined, page: 1, per_page: 8 }));
       expect(within(fila).getByText(etiqueta)).toBeTruthy();
       expect(within(fila).queryByRole('button', { name: /Aprobar|Rechazar/ })).toBeNull();
       if (estado === 'rechazada') expect(within(fila).getByText(/Sin necesidad/)).toBeTruthy();
@@ -241,10 +338,10 @@ describe('DIS-131: tablas por estado (`?status=`)', () => {
   });
 });
 
-describe('DIS-144: KPI por área y espaciado', () => {
-  it('KPI «Solicitudes por área» con cifra y porcentaje de cada área', async () => {
+describe('DIS-144/145: KPI por área y espaciado', () => {
+  it('KPI «Solicitudes pendientes por área» con cifra y porcentaje de cada área', async () => {
     render_();
-    const leyenda = await screen.findByRole('list', { name: 'Solicitudes por área' });
+    const leyenda = await screen.findByRole('list', { name: 'Solicitudes pendientes por área' });
     const items = within(leyenda).getAllByRole('listitem').map((li) => li.textContent);
     expect(items[0]).toContain('Finanzas');
     expect(items[0]).toContain('67 %');
@@ -253,12 +350,12 @@ describe('DIS-144: KPI por área y espaciado', () => {
   });
 
   it('más de 5 áreas: 4 con color propio y «Otras» con el resto', () => {
-    const by_area = Array.from({ length: 7 }, (_, i) => ({ area_id: i + 1, area: `Área ${i + 1}`, count: 10 - i }));
-    const filas = filasPorArea({ ...STATS, by_area });
+    const pending_by_area = Array.from({ length: 7 }, (_, i) => ({ area_id: i + 1, area: `Área ${i + 1}`, count: 10 - i }));
+    const filas = filasPorArea({ ...STATS, pending_by_area });
     expect(filas.map((f) => f.nombre)).toEqual(['Área 1', 'Área 2', 'Área 3', 'Área 4', NOMBRE_OTRAS]);
     expect(filas[4].cantidad).toBe(6 + 5 + 4);
     expect(new Set(filas.map((f) => f.color)).size).toBe(5);
-    expect(filasPorArea({ ...STATS, by_area: by_area.slice(0, 5) }).map((f) => f.nombre)).not.toContain(NOMBRE_OTRAS);
+    expect(filasPorArea({ ...STATS, pending_by_area: pending_by_area.slice(0, 5) }).map((f) => f.nombre)).not.toContain(NOMBRE_OTRAS);
   });
 
   it('sin doble espacio: la vista usa flex con gap (el h1 oculto no suma margen) y llena el alto', async () => {
