@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Versión | 1.6 (2026-11-28) |
+| Versión | 1.7 (2026-11-28) |
 | Proveedor | backend (FNC-056, FNC-057) |
 | Consumidores | web (FNC-069; pantallas DIS-013, DIS-014, DIS-015, DIS-131) |
 | Solicitudes | — |
@@ -62,12 +62,15 @@ Respuesta `201`: `{"status": "success", "request": AccessRequest}`. Auditoría `
 ## `GET /access-requests/mine` · `GET /access-requests/inbox`
 | Parámetro | Tipo | mine | inbox |
 |---|---|---|---|
-| `status` | `pendiente` \| `aprobada` \| `rechazada` | Sí | Sí (por defecto `pendiente`) |
+| `status` | `pendiente` \| `aprobada` \| `rechazada` (inbox también `todas`, v1.7) | Sí | Sí (por defecto `pendiente`; `todas` = sin filtro de estado) |
+| `q` | string ≤ 100, sin caracteres de control | No | Sí (v1.7): nombre o correo del solicitante o nombre de la plataforma; sin distinguir mayúsculas; `%`/`_` literales; inválido → `400 parametro_invalido` |
 | `area_id` | int | No | Sí (fuera de alcance → lista vacía) |
 | `platform_id` | int | Sí | Sí |
 | `page`, `per_page` | int | Sí | Sí |
 
-Orden: `created_at` descendente (inbox `pendiente`: ascendente, la más antigua primero). Respuesta paginada de `AccessRequest`.
+Orden: `created_at` descendente (inbox `pendiente`: ascendente, la más antigua primero; inbox `todas`: descendente).
+
+Límite del historial (inbox, v1.7): `todas`, `aprobada` y `rechazada` solo traen lo creado en los últimos 7 días (`HISTORIAL_DIAS`) y como máximo 50 registros (`HISTORIAL_MAXIMO`), lo que se alcance primero; `total` ≤ 50 y las páginas después del registro 50 vienen vacías. `pendiente` no se limita. Respuesta paginada de `AccessRequest`.
 
 ### `AccessRequest`
 ```json
@@ -161,3 +164,4 @@ Decisión del dueño (2026-11-27): se controla desde `.env` (`SOLICITUD_MOTIVO`,
 | 1.4 | 2026-11-26 | FNC-212: `inbox/stats` agrega `pending_by_area` (solo pendientes por área). Campo nuevo, sin cambios de forma en lo existente |
 | 1.5 | 2026-11-27 | FNC-216 (dueño): motivo de solicitud y de rechazo configurables por `.env`; `GET /auth/context` agrega `motivos`; `rejection_reason` puede ser null también en rechazadas. Campos existentes sin cambio de forma |
 | 1.6 | 2026-11-28 | FNC-219: `inbox/stats` agrega `pending_by_platform` (pendientes por plataforma, con `area_id`). Campo nuevo, sin cambios de forma en lo existente. Coordinación: FNC-218 (otra sesión) también toca este contrato; quien integre segundo toma la versión siguiente (1.7) y conserva ambas filas |
+| 1.7 | 2026-11-28 | FNC-218: `GET /access-requests/inbox` acepta `status=todas` (sin filtro de estado, más reciente primero) y `q` (búsqueda). Valores nuevos, sin cambios de forma; alcance sin cambio. Historial (`todas`/`aprobada`/`rechazada`) limitado a 7 días y 50 registros (decisión del dueño); `pendiente` sin límite |

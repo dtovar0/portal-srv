@@ -6,7 +6,8 @@
 | **Plataforma** | backend |
 | **Fase** | 8 |
 | **Estatus** | Hecha |
-| **Creada / Aprobada / Finalizada** | 2026-11-27 (pedido del dueño: «Ver todo» como historial con filtros y buscador) |
+| **Creada / Aprobada / Finalizada** | 2026-11-27 / 2026-11-27 / 2026-11-28 (pedido del dueño: «Ver todo» como historial con filtros y buscador) |
+| **Contrato** | `solicitudes.md` 1.7 |
 | **Cliente** | DIS-156 (web) |
 
 ## Cambios
@@ -22,3 +23,8 @@
 
 ## Impacto en elementos compartidos
 - Solo el endpoint de la bandeja; lo usan `SolicitudesPanel` (sin cambios de parámetros) y el historial (DIS-156).
+
+## Cierre (orquestador, 2026-11-28)
+- La sesión que la implementó se cortó sin commit (último cambio 2026-11-27 02:25). Se retomó a pedido del dueño: commit, integración con develop, contrato 1.7 y fila del tablero.
+- auditor-seguridad (2026-11-28): aprobado. Bajas sin explotación: `LIKE %…%` sin índice (si crece el volumen, límite de peticiones o mínimo de 2-3 caracteres en `q`); `lower()` de Python vs. BD puede no coincidir en `İ`/`ß` (solo funcional, nunca fuera de alcance).
+- Límite (decisión del dueño 2026-11-28): `todas`, `aprobada` y `rechazada` → últimos 7 días (`created_at`) y máximo 50 (lo que se alcance primero); `pendiente` completo. Constantes `HISTORIAL_DIAS`/`HISTORIAL_MAXIMO` en `tipos.py`. 6 pruebas nuevas (fallaron antes del cambio).

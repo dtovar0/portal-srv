@@ -16,6 +16,7 @@ sin `Sec-Fetch-Site: cross-site`; extraído aquí de FNC-056 en FNC-058).
 Decisión del orquestador (pendiente de validar en la prueba de concepto).
 """
 import logging
+from datetime import timedelta
 
 from flask import Blueprint, jsonify, request
 from flask_login import current_user, login_required
@@ -31,13 +32,15 @@ from app.modules.access_requests import (approvals, catalogo, consultas,
 from app.modules.access_requests.models import PlatformAccessRequest
 from app.modules.access_requests.services import crear
 from app.modules.access_requests.tipos import (ESTADO_PENDIENTE, ESTADO_TODAS,
-                                                ESTADOS)
+                                                ESTADOS, HISTORIAL_DIAS,
+                                                HISTORIAL_MAXIMO)
 from app.modules.api.csrf_provisional import escritura_del_portal
 from app.modules.api.helpers import (error_response, leer_cuerpo)
 from app.modules.audit.parametros import (ParametroInvalido, leer_filtros,
                                           leer_paginacion)
 from app.modules.auth.models import User
 from app.modules.core.models import Platform
+from app.modules.provisioning.reloj import ahora
 from app.modules.notifications.access_notifications import (
     notificar_solicitud_aprobada, notificar_solicitud_nueva,
     notificar_solicitud_rechazada)
@@ -193,7 +196,17 @@ def inbox():
     if filtros.platform_id is not None:
         consulta = consulta.filter(
             PlatformAccessRequest.platform_id == filtros.platform_id)
+    # Historial (todas, aprobadas, rechazadas): últimos HISTORIAL_DIAS días y
+    # como máximo HISTORIAL_MAXIMO registros; pendientes, completas.
+    historial = estado != ESTADO_PENDIENTE
+    if historial:
+        consulta = consulta.filter(PlatformAccessRequest.created_at
+                                   >= ahora() - timedelta(days=HISTORIAL_DIAS))
     total = consulta.order_by(None).count()
+    limite = paginacion.per_page
+    if historial:
+        total = min(total, HISTORIAL_MAXIMO)
+        limite = max(0, min(limite, HISTORIAL_MAXIMO - paginacion.offset))
     # Pendientes: la más antigua primero (contrato); decididas: la más reciente.
     if estado == ESTADO_PENDIENTE:
         orden = (PlatformAccessRequest.created_at.asc(),
@@ -202,7 +215,7 @@ def inbox():
         orden = (PlatformAccessRequest.created_at.desc(),
                  PlatformAccessRequest.id.desc())
     registros = (consulta.order_by(*orden).offset(paginacion.offset)
-                 .limit(paginacion.per_page).all())
+                 .limit(limite).all()) if limite else []
     accesos = serializacion.accesos_de(registros)
     return jsonify({
         'items': [serializacion.solicitud(r, accesos.get(r.id))
