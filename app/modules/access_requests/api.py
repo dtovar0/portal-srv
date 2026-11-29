@@ -196,12 +196,17 @@ def inbox():
     if filtros.platform_id is not None:
         consulta = consulta.filter(
             PlatformAccessRequest.platform_id == filtros.platform_id)
-    # Historial (todas, aprobadas, rechazadas): últimos HISTORIAL_DIAS días y
-    # como máximo HISTORIAL_MAXIMO registros; pendientes, completas.
+    # Historial (todas, aprobadas, rechazadas): decididas de los últimos
+    # HISTORIAL_DIAS días y como máximo HISTORIAL_MAXIMO registros. Las
+    # pendientes nunca se cortan por fecha, tampoco dentro de «todas» (FNC-221).
     historial = estado != ESTADO_PENDIENTE
     if historial:
-        consulta = consulta.filter(PlatformAccessRequest.created_at
-                                   >= ahora() - timedelta(days=HISTORIAL_DIAS))
+        recientes = (PlatformAccessRequest.created_at
+                     >= ahora() - timedelta(days=HISTORIAL_DIAS))
+        if estado == ESTADO_TODAS:
+            recientes = or_(PlatformAccessRequest.status == ESTADO_PENDIENTE,
+                            recientes)
+        consulta = consulta.filter(recientes)
     total = consulta.order_by(None).count()
     limite = paginacion.per_page
     if historial:

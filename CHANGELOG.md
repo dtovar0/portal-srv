@@ -28,6 +28,7 @@
 - `flask alta` (`scripts/alta/alta.sh`): altas por CLI de áreas, plataformas y usuarios desde CSV, y `migrar-ldap` para importar a Aduana las personas de cualquier grupo de LDAP (cuenta `sso`, rol por grupo o `--rol`, grupo de Authelia del rol, superadmin siempre omitido). Rotación de contraseña solo con `--rotar-contrasena` (entrega por Send y correo; sin ella no se toca LDAP). Todos con `--dry-run` y resumen por fila (FNC-182, 2026-11-24).
 
 ### Corregido
+- Solicitudes: «Todas» del Historial muestra todas las pendientes (antes las cortaba a 7 días) junto con las aprobadas y rechazadas de los últimos 7 días, máximo 50 (FNC-221, 2026-11-29; contrato solicitudes 1.8).
 - Web: las URL del favicon y los íconos llevan versión (`?v=`, constante `VERSION_ICONOS`) para que el navegador no conserve un ícono viejo o vacío de su caché (DIS-122, 2026-11-24).
 - Despliegue: la plantilla de nginx ya no describe el SSO por cabeceras (retirado en ADR-009); se aclara que el login es OIDC desde la app. Se conserva el borrado de `Remote-*` como defensa en profundidad (FNC-187, 2026-11-24).
 - Despliegue: nginx sirve `/favicon.ico` directo desde `frontend/public` (antes dependía de que Next.js estuviera arriba); el resumen de `install.sh` ya no pide migrar a mano (FNC-178) ni menciona las cabeceras SSO retiradas (FNC-186, 2026-11-24).

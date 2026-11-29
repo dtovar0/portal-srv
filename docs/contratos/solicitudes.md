@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Versión | 1.7 (2026-11-28) |
+| Versión | 1.8 (2026-11-29) |
 | Proveedor | backend (FNC-056, FNC-057) |
 | Consumidores | web (FNC-069; pantallas DIS-013, DIS-014, DIS-015, DIS-131) |
 | Solicitudes | — |
@@ -70,7 +70,7 @@ Respuesta `201`: `{"status": "success", "request": AccessRequest}`. Auditoría `
 
 Orden: `created_at` descendente (inbox `pendiente`: ascendente, la más antigua primero; inbox `todas`: descendente).
 
-Límite del historial (inbox, v1.7): `todas`, `aprobada` y `rechazada` solo traen lo creado en los últimos 7 días (`HISTORIAL_DIAS`) y como máximo 50 registros (`HISTORIAL_MAXIMO`), lo que se alcance primero; `total` ≤ 50 y las páginas después del registro 50 vienen vacías. `pendiente` no se limita. Respuesta paginada de `AccessRequest`.
+Límite del historial (inbox, v1.7/1.8): `aprobada` y `rechazada` solo traen lo creado en los últimos 7 días (`HISTORIAL_DIAS`); `todas` trae **todas las pendientes** más las decididas de esos 7 días (v1.8); en los tres, máximo 50 registros (`HISTORIAL_MAXIMO`); `total` ≤ 50 y las páginas después del registro 50 vienen vacías. `pendiente` no se limita. Respuesta paginada de `AccessRequest`.
 
 ### `AccessRequest`
 ```json
@@ -165,3 +165,4 @@ Decisión del dueño (2026-11-27): se controla desde `.env` (`SOLICITUD_MOTIVO`,
 | 1.5 | 2026-11-27 | FNC-216 (dueño): motivo de solicitud y de rechazo configurables por `.env`; `GET /auth/context` agrega `motivos`; `rejection_reason` puede ser null también en rechazadas. Campos existentes sin cambio de forma |
 | 1.6 | 2026-11-28 | FNC-219: `inbox/stats` agrega `pending_by_platform` (pendientes por plataforma, con `area_id`). Campo nuevo, sin cambios de forma en lo existente. Coordinación: FNC-218 (otra sesión) también toca este contrato; quien integre segundo toma la versión siguiente (1.7) y conserva ambas filas |
 | 1.7 | 2026-11-28 | FNC-218: `GET /access-requests/inbox` acepta `status=todas` (sin filtro de estado, más reciente primero) y `q` (búsqueda). Valores nuevos, sin cambios de forma; alcance sin cambio. Historial (`todas`/`aprobada`/`rechazada`) limitado a 7 días y 50 registros (decisión del dueño); `pendiente` sin límite |
+| 1.8 | 2026-11-29 | FNC-221 (dueño): `status=todas` incluye todas las pendientes sin corte por fecha; las decididas siguen limitadas a 7 días; tope 50 sin cambio. Sin cambios de forma |
