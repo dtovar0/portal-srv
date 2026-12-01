@@ -8,12 +8,12 @@
  * Ningún campo pide secretos: la credencial es la referencia del gestor.
  */
 
-import { Field, Option, Select, TextArea, TextInput } from '../form';
+import { Button, Field, Option, Select, TextArea, TextInput } from '../form';
 import { Card } from '../ui';
 import { FieldErrorNote, describedBy } from '../platforms/field-notes';
-import { type CampoParametro, GRUPOS, type GrupoId, camposVisibles } from './connector-params';
+import { type CampoParametro, GRUPOS, type GrupoId, MAX_PASOS, camposVisibles, pasosDe } from './connector-params';
 
-const ORDEN_GRUPOS: GrupoId[] = ['general', 'auth', 'otorgar', 'revocar', 'consultar'];
+const ORDEN_GRUPOS: GrupoId[] = ['general', 'auth', 'niveles', 'otorgar', 'revocar', 'consultar'];
 
 /** Id del control de un parámetro (`otorgar.ruta` → `conector-param-otorgar-ruta`). */
 export function idParametro(prefijo: string, clave: string): string {
@@ -88,6 +88,40 @@ function ParamField({
   );
 }
 
+/** Pasos encadenados de una operación `api` (1 a `MAX_PASOS`), con agregar y quitar el último (DIS-167). */
+function PasosDeOperacion({
+  operacion, campos, pasos, onPasos, renderCampo,
+}: {
+  operacion: GrupoId;
+  campos: CampoParametro[];
+  pasos: number;
+  onPasos: (n: number) => void;
+  renderCampo: (campo: CampoParametro, opcional: boolean) => React.ReactNode;
+}) {
+  const opcional = Boolean(GRUPOS[operacion].opcional);
+  return (
+    <>
+      {Array.from({ length: pasos }, (_, n) => (
+        <div key={n} role={pasos > 1 ? 'group' : undefined} aria-label={pasos > 1 ? `Paso ${n + 1} de ${pasos}` : undefined} className="min-w-0 space-y-4">
+          {pasos > 1 ? <p className="text-sm font-black text-body-text">Paso {n + 1} de {pasos}</p> : null}
+          {campos.filter((c) => c.paso === n).map((c) => renderCampo(c, opcional))}
+        </div>
+      ))}
+      <div className="flex flex-wrap gap-3">
+        <Button variant="secondary" className="min-h-12" disabled={pasos >= MAX_PASOS} motivoDeshabilitado={`Máximo ${MAX_PASOS} pasos.`}
+          onClick={() => onPasos(pasos + 1)}>
+          Agregar paso
+        </Button>
+        {pasos > 1 ? (
+          <Button variant="secondary" className="min-h-12" onClick={() => onPasos(pasos - 1)}>
+            Quitar el paso {pasos}
+          </Button>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
 export function ConnectorParamFields({
   tipo, valores, errores, prefijo, onChange,
 }: {
@@ -99,6 +133,18 @@ export function ConnectorParamFields({
   onChange: (clave: string, valor: string) => void;
 }) {
   const visibles = camposVisibles(tipo, valores);
+  const renderCampo = (campo: CampoParametro, opcional: boolean) => (
+    <ParamField
+      key={campo.clave}
+      campo={campo}
+      prefijo={prefijo}
+      valor={valores[campo.clave] ?? ''}
+      error={errores[campo.clave]}
+      exigido={Boolean(campo.obligatorio) && !opcional}
+      condicional={Boolean(campo.obligatorio) && opcional}
+      onChange={(valor) => onChange(campo.clave, valor)}
+    />
+  );
   return (
     <>
       {ORDEN_GRUPOS.map((grupo) => {
@@ -118,18 +164,15 @@ export function ConnectorParamFields({
                 Déjalo vacío para no consultar. Si completas un campo, los marcados con * son obligatorios.
               </p>
             ) : null}
-            {campos.map((campo) => (
-              <ParamField
-                key={campo.clave}
-                campo={campo}
-                prefijo={prefijo}
-                valor={valores[campo.clave] ?? ''}
-                error={errores[campo.clave]}
-                exigido={Boolean(campo.obligatorio) && !opcional}
-                condicional={Boolean(campo.obligatorio) && Boolean(opcional)}
-                onChange={(valor) => onChange(campo.clave, valor)}
+            {campos.some((c) => c.paso !== undefined) ? (
+              <PasosDeOperacion
+                operacion={grupo}
+                campos={campos}
+                pasos={pasosDe(valores, grupo)}
+                onPasos={(n) => onChange(`${grupo}.pasos`, String(n))}
+                renderCampo={renderCampo}
               />
-            ))}
+            ) : campos.map((campo) => renderCampo(campo, Boolean(opcional)))}
           </Card>
         );
       })}

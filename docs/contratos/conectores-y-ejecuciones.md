@@ -118,7 +118,7 @@ Todo es opcional: un `params` anterior funciona sin cambios (no lee el cuerpo, n
 - **Prueba** (`POST .../test`): ejecuta `consultar` con el formato nuevo; la cuenta consultada es la del superadmin, así que `{usuario}` exige que esté en el directorio y `{nivel.campo}` usa el nivel `usuario`.
 - Motivo nuevo: `respuesta_no_valida`.
 - Advertencias de configuración: `error_sin_cambios` coincide por subcadena en todo el error, así que un patrón amplio (p. ej. `not found`) en `revocar` puede dar por hecha una baja que falló; usa textos específicos. `si_falta_captura: "sin_cambios"` en `revocar` da la baja por hecha si la ruta de captura está mal: pruébala antes con `consultar`. Los valores de `por_nivel` no pueden ser `.`/`..` ni tener segmentos así.
-- Web: hasta DIS-167 el formulario del conector no conoce estos campos; **no edites desde la web un conector `api` con el formato nuevo** (al guardar perdería `evaluar`/`capturar`); cárgalo por la API.
+- Web (DIS-167): el formulario del conector edita estos campos (`por_nivel` y cada paso con `evaluar`/`capturar` como JSON) y conserva todo al guardar; incluye la plantilla «Zabbix (JSON-RPC)».
 - Fuera de alcance: cambio de nivel por conector (FNC-198).
 
 #### Ejemplo: Zabbix 7.2 (alta y baja de usuarios por JSON-RPC)
