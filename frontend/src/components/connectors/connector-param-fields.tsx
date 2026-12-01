@@ -8,6 +8,7 @@
  * Ningún campo pide secretos: la credencial es la referencia del gestor.
  */
 
+import { useId } from 'react';
 import { Button, Field, Option, Select, TextArea, TextInput } from '../form';
 import { Card } from '../ui';
 import { FieldErrorNote, describedBy } from '../platforms/field-notes';
@@ -99,6 +100,12 @@ function PasosDeOperacion({
   renderCampo: (campo: CampoParametro, opcional: boolean) => React.ReactNode;
 }) {
   const opcional = Boolean(GRUPOS[operacion].opcional);
+  // Al quitar un paso el botón «Quitar» puede desaparecer: el foco va a «Agregar paso» (no a `body`).
+  const idAgregar = useId();
+  const quitarPaso = () => {
+    onPasos(pasos - 1);
+    requestAnimationFrame(() => document.getElementById(idAgregar)?.focus());
+  };
   return (
     <>
       {Array.from({ length: pasos }, (_, n) => (
@@ -108,12 +115,12 @@ function PasosDeOperacion({
         </div>
       ))}
       <div className="flex flex-wrap gap-3">
-        <Button variant="secondary" className="min-h-12" disabled={pasos >= MAX_PASOS} motivoDeshabilitado={`Máximo ${MAX_PASOS} pasos.`}
+        <Button id={idAgregar} variant="secondary" className="min-h-12" disabled={pasos >= MAX_PASOS} motivoDeshabilitado={`Máximo ${MAX_PASOS} pasos.`}
           onClick={() => onPasos(pasos + 1)}>
           Agregar paso
         </Button>
         {pasos > 1 ? (
-          <Button variant="secondary" className="min-h-12" onClick={() => onPasos(pasos - 1)}>
+          <Button variant="secondary" className="min-h-12" onClick={quitarPaso}>
             Quitar el paso {pasos}
           </Button>
         ) : null}

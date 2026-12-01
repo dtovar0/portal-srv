@@ -134,8 +134,13 @@ describe('edición de los campos nuevos', () => {
     ]);
     // Quitar el último vuelve a un solo paso (objeto) y no envía el paso quitado.
     save.mockClear();
-    fireEvent.click(screen.getByRole('button', { name: 'Quitar el paso 2' }));
+    const quitar = screen.getByRole('button', { name: 'Quitar el paso 2' });
+    quitar.focus();
+    fireEvent.click(quitar);
     expect(screen.queryAllByRole('group', { name: /^Paso / })).toHaveLength(0);
+    // El botón «Quitar» desaparece: el foco va a «Agregar paso» de esa operación, no a `body`.
+    await waitFor(() => expect((document.activeElement as HTMLElement | null)?.textContent).toBe('Agregar paso'));
+    expect(document.activeElement).not.toBe(document.body);
     fireEvent.change(screen.getAllByLabelText('Capturar valores (JSON)')[1], { target: { value: '' } });
     guardar();
     await waitFor(() => expect(save).toHaveBeenCalled());

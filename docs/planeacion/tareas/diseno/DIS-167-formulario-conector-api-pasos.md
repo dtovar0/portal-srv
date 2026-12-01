@@ -35,3 +35,6 @@
 
 ## Impacto en elementos compartidos
 - Modificados: `connector-params.ts` (`CampoParametro.paso`, `GrupoId`, `claveDeError`, `valoresDesde`, `construirParams`), `connector-param-fields.tsx`, `connector-form.tsx`. Los usan `ssh` y `bd` y `connector-panel`/`connectors-admin` (sin cambio de comportamiento; pruebas de DIS-042 en verde).
+
+## Corrección de auditor-accesibilidad
+- Al quitar el paso 2 el botón «Quitar» desaparecía y el foco caía en `body`: ahora va a «Agregar paso» (`useId`). Prueba de regresión (falló antes del cambio). tsc 0, eslint 0, vitest 3830/3830 (salida 0).
