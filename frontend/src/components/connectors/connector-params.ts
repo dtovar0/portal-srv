@@ -21,6 +21,8 @@ export interface CampoParametro {
   pista: string;
   tipo?: TipoCampo;
   grupo?: GrupoId;
+  /** Paso (desde 0) de una operación `api` con pasos encadenados (DIS-167). */
+  paso?: number;
   obligatorio?: boolean;
   opciones?: { valor: string; texto: string }[];
   /** Separador al mostrar una lista (`lista` y `enteros`). */
@@ -31,11 +33,12 @@ export interface CampoParametro {
   validar?: (valor: string, valores: Record<string, string>) => string | null;
 }
 
-export type GrupoId = 'general' | 'auth' | 'otorgar' | 'revocar' | 'consultar';
+export type GrupoId = 'general' | 'auth' | 'niveles' | 'otorgar' | 'revocar' | 'consultar';
 
 export const GRUPOS: Record<GrupoId, { titulo: string; opcional?: boolean }> = {
   general: { titulo: 'General' },
   auth: { titulo: 'Autenticación' },
+  niveles: { titulo: 'Valores por nivel' },
   otorgar: { titulo: 'Otorgar acceso' },
   revocar: { titulo: 'Revocar acceso' },
   consultar: { titulo: 'Consultar acceso (opcional)', opcional: true },
@@ -43,7 +46,24 @@ export const GRUPOS: Record<GrupoId, { titulo: string; opcional?: boolean }> = {
 
 export const OBLIGATORIO_PARAM = 'Es obligatorio.';
 export const MARCAS = ['correo', 'nivel', 'plataforma'] as const;
-const MARCAS_TEXTO = MARCAS.map((m) => `{${m}}`).join(', ');
+
+/** Marcas del tipo `api` (contrato 1.8): datos del servidor, nunca texto del usuario. */
+const MARCAS_API_TEXTO = '{correo}, {usuario}, {nivel}, {plataforma}, {nivel.campo}, {capturado.nombre}';
+const MARCA_API = /\{(correo|usuario|nivel|plataforma|nivel\.[a-z][a-z0-9_]{0,29}|capturado\.[a-z][a-z0-9_]{0,29})\}/g;
+const AYUDA_MARCAS = `Marcas: ${MARCAS_API_TEXTO}. {usuario} es el uid del directorio; {capturado.nombre} solo en pasos posteriores al que lo captura.`;
+
+export const MAX_PASOS = 3;
+type Operacion = 'otorgar' | 'revocar' | 'consultar';
+const OPERACIONES: Operacion[] = ['otorgar', 'revocar', 'consultar'];
+const esObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** Pasos que tiene una operación `api` en el formulario (1 a `MAX_PASOS`). */
+export function pasosDe(valores: Record<string, string>, op: string): number {
+  const n = Number(valores[`${op}.pasos`]);
+  return Number.isInteger(n) ? Math.min(Math.max(n, 1), MAX_PASOS) : 1;
+}
+/** Prefijo de clave del paso `n` (desde 0): el primero conserva `otorgar.ruta`; luego `otorgar.paso2.ruta`. */
+const prefijoPaso = (op: string, n: number) => (n === 0 ? op : `${op}.paso${n + 1}`);
 
 const SEPARADOR = /[\s,]+/;
 const partes = (valor: string) => valor.split(SEPARADOR).filter(Boolean);
@@ -53,7 +73,7 @@ const partes = (valor: string) => valor.split(SEPARADOR).filter(Boolean);
 function rutaValida(permiteMarcas: boolean) {
   return (valor: string): string | null => {
     let resto = valor;
-    if (permiteMarcas) for (const m of MARCAS) resto = resto.split(`{${m}}`).join('x');
+    if (permiteMarcas) resto = resto.replace(MARCA_API, 'x');
     const ok = /^\/[A-Za-z0-9._~/:-]*$/.test(resto) && !resto.includes('..');
     return ok ? null : 'Empieza con "/", usa letras, dígitos y . _ ~ / : - y no incluyas "..".';
   };
@@ -86,26 +106,122 @@ function objetoJson(valor: string, tipoValores?: 'texto'): string | null {
 }
 
 const METODOS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => ({ valor: m, texto: m }));
-const CON_CUERPO = (valores: Record<string, string>, op: string) =>
-  ['POST', 'PUT', 'PATCH'].includes(valores[`${op}.metodo`] ?? '');
+const CON_CUERPO = (valores: Record<string, string>, prefijo: string) =>
+  ['POST', 'PUT', 'PATCH'].includes(valores[`${prefijo}.metodo`] ?? '');
 
-function operacionApi(op: 'otorgar' | 'revocar' | 'consultar'): CampoParametro[] {
+const RUTA_SIMPLE = /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+){0,5}$/;
+const NOMBRE_CLAVE = /^[a-z][a-z0-9_]{0,29}$/;
+const rutaSimple = (valor: string): string | null =>
+  (valor.length <= 100 && RUTA_SIMPLE.test(valor) ? null
+    : 'Ruta simple en la respuesta: hasta 6 segmentos de letras, dígitos, "_" o "-" separados por ".", por ejemplo result.0.userid.');
+
+function jsonOpcion(valor: string): unknown {
+  try { return JSON.parse(valor); } catch { return undefined; }
+}
+
+/** Nombres que capturan los pasos anteriores al paso `n` de la operación. */
+function capturadosAntes(valores: Record<string, string>, op: string, n: number): Set<string> {
+  const nombres = new Set<string>();
+  for (let i = 0; i < n; i++) {
+    const dato = jsonOpcion(valores[`${prefijoPaso(op, i)}.capturar`] ?? '');
+    if (esObjeto(dato)) Object.keys(dato).forEach((k) => nombres.add(k));
+  }
+  return nombres;
+}
+
+/** `{capturado.x}` solo si un paso anterior captura `x`. */
+function capturasValidas(texto: string, valores: Record<string, string>, op: string, n: number): string | null {
+  const previos = capturadosAntes(valores, op, n);
+  for (const [, nombre] of texto.matchAll(/\{capturado\.([A-Za-z0-9_]+)\}/g)) {
+    if (!previos.has(nombre)) return `{capturado.${nombre}} solo puede usarse si un paso anterior lo captura.`;
+  }
+  return null;
+}
+
+const porNivelValido = (valor: string): string | null => {
+  const dato = jsonOpcion(valor);
+  if (!esObjeto(dato)) return 'Escribe un objeto JSON válido.';
+  const niveles = Object.entries(dato);
+  const formato = 'Usa {"usuario": {"campo": "valor"}, "admin": {…}}: hasta 10 campos [a-z][a-z0-9_], los mismos en cada nivel, con valores de texto de 1 a 200 caracteres sin llaves.';
+  if (niveles.some(([nivel, campos]) => !['usuario', 'admin'].includes(nivel) || !esObjeto(campos))) return formato;
+  const nombres = niveles.map(([, campos]) => Object.keys(campos as object).sort().join('|'));
+  const ok = niveles.every(([, campos]) => {
+    const entradas = Object.entries(campos as Record<string, unknown>);
+    return entradas.length >= 1 && entradas.length <= 10 && entradas.every(([k, v]) => NOMBRE_CLAVE.test(k)
+      && typeof v === 'string' && v.length >= 1 && v.length <= 200 && !/[{}\u0000-\u001f\u007f]/.test(v)
+      && v !== '.' && v !== '..');
+  });
+  return ok && nombres.every((n) => n === nombres[0]) ? null : formato;
+};
+
+const capturarValido = (valor: string, valores: Record<string, string>, op: string, n: number): string | null => {
+  const dato = jsonOpcion(valor);
+  const formato = 'Objeto {"nombre": "ruta"} de hasta 3 capturas: nombre [a-z][a-z0-9_] y ruta simple, por ejemplo {"userid": "result.0.userid"}.';
+  if (!esObjeto(dato)) return 'Escribe un objeto JSON válido.';
+  const entradas = Object.entries(dato);
+  if (entradas.length > MAX_PASOS || entradas.some(([k, v]) => !NOMBRE_CLAVE.test(k) || typeof v !== 'string' || rutaSimple(v))) {
+    return formato;
+  }
+  const previos = capturadosAntes(valores, op, n);
+  return entradas.some(([k]) => previos.has(k)) ? 'Ese nombre ya lo captura otro paso.' : null;
+};
+
+const sinCambiosRespuesta = (valor: string, valores: Record<string, string>, prefijo: string): string | null => {
+  const dato = jsonOpcion(valor);
+  if (!Array.isArray(dato) || dato.length < 1 || dato.length > 10
+    || dato.some((v) => !((typeof v === 'string' && v.length >= 1 && v.length <= 100) || Number.isInteger(v)))) {
+    return 'Lista JSON de hasta 10 textos (de hasta 100 caracteres) o enteros, por ejemplo ["already exists"].';
+  }
+  return (valores[`${prefijo}.evaluar.error`] ?? '').trim() ? null : 'Requiere la ruta del error.';
+};
+
+/** Campos de un paso (desde 0) de una operación `api`; el paso 1 conserva las claves de siempre. */
+function pasoApi(op: Operacion, n: number): CampoParametro[] {
+  const prefijo = prefijoPaso(op, n);
   const obligatorio = true; // en `consultar` solo se exige si el grupo se completa
+  const hay = (v: Record<string, string>) => pasosDe(v, op) > n;
+  const ultimo = (v: Record<string, string>) => pasosDe(v, op) === n + 1;
+  const base = { grupo: op, paso: n } as const;
+  const conMarcas = (validarJson?: (v: string) => string | null) => (v: string, valores: Record<string, string>) =>
+    validarJson?.(v) ?? capturasValidas(v, valores, op, n);
   return [
-    { clave: `${op}.metodo`, etiqueta: 'Método HTTP', tipo: 'select', grupo: op, obligatorio, opciones: METODOS,
-      pista: 'Método de la llamada.' },
-    { clave: `${op}.ruta`, etiqueta: 'Ruta', grupo: op, obligatorio, validar: rutaValida(true),
-      pista: `Empieza con "/". Admite las marcas ${MARCAS_TEXTO}, por ejemplo /usuarios/{correo}.` },
-    { clave: `${op}.consulta`, etiqueta: 'Parámetros de consulta (JSON)', tipo: 'json', grupo: op,
-      validar: (v) => objetoJson(v, 'texto'),
+    { ...base, clave: `${prefijo}.metodo`, etiqueta: 'Método HTTP', tipo: 'select', obligatorio, opciones: METODOS,
+      visible: hay, pista: 'Método de la llamada.' },
+    { ...base, clave: `${prefijo}.ruta`, etiqueta: 'Ruta', obligatorio, visible: hay,
+      validar: (v, valores) => rutaValida(true)(v) ?? capturasValidas(v, valores, op, n),
+      pista: `Empieza con "/", por ejemplo /usuarios/{correo}. ${AYUDA_MARCAS}` },
+    { ...base, clave: `${prefijo}.consulta`, etiqueta: 'Parámetros de consulta (JSON)', tipo: 'json', visible: hay,
+      validar: conMarcas((v) => objetoJson(v, 'texto')),
       pista: `Opcional. Objeto con hasta 5 campos de texto; admite marcas, por ejemplo {"email": "{correo}"}.` },
-    { clave: `${op}.cuerpo`, etiqueta: 'Cuerpo (JSON)', tipo: 'json', grupo: op,
-      visible: (v) => CON_CUERPO(v, op), validar: (v) => objetoJson(v),
+    { ...base, clave: `${prefijo}.cuerpo`, etiqueta: 'Cuerpo (JSON)', tipo: 'json',
+      visible: (v) => hay(v) && CON_CUERPO(v, prefijo), validar: conMarcas((v) => objetoJson(v)),
       pista: 'Opcional, solo con POST, PUT o PATCH. Objeto JSON de hasta 4 niveles; las marcas solo en valores de texto.' },
-    { clave: `${op}.sin_cambios`, etiqueta: 'Estados «ya estaba así»', tipo: 'enteros', grupo: op, unir: ', ',
-      validar: enterosEn(400, 499),
+    { ...base, clave: `${prefijo}.sin_cambios`, etiqueta: 'Estados «ya estaba así»', tipo: 'enteros', unir: ', ',
+      visible: hay, validar: enterosEn(400, 499),
       pista: 'Opcional. Estados HTTP 400 a 499 separados por comas, por ejemplo 404, 410.' },
+    { ...base, clave: `${prefijo}.evaluar.error`, etiqueta: 'Evaluar: ruta del error', visible: hay, validar: rutaSimple,
+      pista: 'Opcional. Ruta del error en la respuesta JSON (error, result.0.id); si existe en una respuesta 2xx, la operación falla. Útil en APIs que responden 200 con error.' },
+    { ...base, clave: `${prefijo}.evaluar.error_sin_cambios`, etiqueta: 'Evaluar: errores «ya estaba así» (JSON)', tipo: 'json',
+      visible: (v) => op !== 'consultar' && hay(v),
+      validar: (v, valores) => sinCambiosRespuesta(v, valores, prefijo),
+      pista: 'Opcional, con la ruta del error. Lista de textos o enteros que, dentro del error, cuentan como «sin cambios», por ejemplo ["already exists"]. Usa textos específicos.' },
+    ...(op === 'consultar' ? [{
+      ...base, clave: `${prefijo}.evaluar.ausente_si_vacio`, etiqueta: 'Evaluar: lista vacía = sin acceso',
+      visible: ultimo, validar: rutaSimple,
+      pista: 'Opcional, solo en el último paso. Ruta de una lista en la respuesta: vacía significa que no tiene acceso.',
+    } satisfies CampoParametro] : []),
+    { ...base, clave: `${prefijo}.capturar`, etiqueta: 'Capturar valores (JSON)', tipo: 'json', visible: hay,
+      validar: (v, valores) => capturarValido(v, valores, op, n),
+      pista: 'Opcional. Guarda valores de la respuesta para pasos posteriores: {"nombre": "ruta"}, hasta 3. Se usan como {capturado.nombre}.' },
+    { ...base, clave: `${prefijo}.si_falta_captura`, etiqueta: 'Si falta lo capturado', tipo: 'select',
+      opciones: [{ valor: 'error', texto: 'Error' }, { valor: 'sin_cambios', texto: 'Sin cambios' }],
+      visible: (v) => hay(v) && (v[`${prefijo}.capturar`] ?? '').trim() !== '',
+      pista: 'Por defecto, error. «Sin cambios» termina la operación sin error; en revocar da la baja por hecha, así que prueba antes la ruta con consultar.' },
   ];
+}
+
+function operacionApi(op: Operacion): CampoParametro[] {
+  return Array.from({ length: MAX_PASOS }, (_, n) => pasoApi(op, n)).flat();
 }
 
 function operacionSsh(op: 'otorgar' | 'revocar' | 'consultar'): CampoParametro[] {
@@ -190,6 +306,8 @@ export const PARAMETROS_POR_TIPO: Record<ConnectorType, CampoParametro[]> = {
       visible: (v) => v['auth.esquema'] === 'cabecera',
       validar: (v) => (/^[A-Za-z0-9-]{1,100}$/.test(v) ? null : 'Usa letras, dígitos y guion.'),
       pista: 'Cabecera donde viaja el secreto, por ejemplo X-Api-Key. No puede ser Host, Authorization ni Content-Type.' },
+    { clave: 'por_nivel', etiqueta: 'Valores por nivel (JSON)', tipo: 'json', grupo: 'niveles', validar: porNivelValido,
+      pista: 'Opcional. Valores distintos por nivel de acceso, por ejemplo {"usuario": {"rol": "3"}, "admin": {"rol": "7"}}; se usan como {nivel.rol}. Niveles usuario y admin, hasta 10 campos, los mismos en ambos.' },
     ...operacionApi('otorgar'), ...operacionApi('revocar'), ...operacionApi('consultar'),
   ],
   ssh: [
@@ -264,12 +382,47 @@ function desdeTexto(campo: CampoParametro, texto: string): unknown {
   }
 }
 
+/**
+ * Operaciones `api` en lista (pasos) → un objeto con el paso 1 y `paso2`, `paso3`,
+ * para leer cada campo por su clave (DIS-167). No pierde nada: son los mismos datos.
+ */
+function aplanarPasos(params: Record<string, unknown>): Record<string, unknown> {
+  const copia = { ...params };
+  for (const op of OPERACIONES) {
+    const pasos = params[op];
+    if (!Array.isArray(pasos)) continue;
+    const [primero, ...resto] = pasos;
+    const plano: Record<string, unknown> = esObjeto(primero) ? { ...primero } : {};
+    resto.slice(0, MAX_PASOS - 1).forEach((paso, i) => { plano[`paso${i + 2}`] = paso; });
+    copia[op] = plano;
+  }
+  return copia;
+}
+
+/** Inversa de `aplanarPasos`: con más de un paso la operación vuelve a ser una lista. */
+function armarPasos(params: Record<string, unknown>, valores: Record<string, string>) {
+  for (const op of OPERACIONES) {
+    const plano = params[op];
+    if (!esObjeto(plano)) continue;
+    const { paso2, paso3, ...primero } = plano;
+    const pasos = pasosDe(valores, op);
+    params[op] = pasos === 1 ? primero : [primero, paso2 ?? {}, paso3 ?? {}].slice(0, pasos);
+  }
+}
+
 /** Valores de texto de los parámetros guardados de un conector del tipo dado. */
 export function valoresDesde(connector: Pick<Connector, 'type' | 'params'> | null): Record<string, string> {
   const valores: Record<string, string> = {};
   if (!connector) return valores;
+  const params = connector.type === 'api' ? aplanarPasos(connector.params) : connector.params;
   for (const campo of parametrosDe(connector.type)) {
-    valores[campo.clave] = aTexto(campo, leer(connector.params, campo.clave));
+    valores[campo.clave] = aTexto(campo, leer(params, campo.clave));
+  }
+  if (connector.type === 'api') {
+    for (const op of OPERACIONES) {
+      const lista = connector.params[op];
+      if (Array.isArray(lista) && lista.length > 1) valores[`${op}.pasos`] = String(Math.min(lista.length, MAX_PASOS));
+    }
   }
   return valores;
 }
@@ -300,6 +453,7 @@ export function construirParams(tipo: string, valores: Record<string, string>): 
       /* JSON inválido: `validarParametros` ya lo marcó y no se envía. */
     }
   }
+  if (tipo === 'api') armarPasos(params, valores);
   return params;
 }
 
@@ -327,7 +481,10 @@ export function validarParametros(tipo: string, valores: Record<string, string>)
  * Campo que corresponde a una ruta del servidor (`otorgar.cuerpo.email`,
  * `huellas.0`): el de clave más larga que sea su prefijo. `null` si no hay.
  */
-export function claveDeError(tipo: string, ruta: string): string | null {
+export function claveDeError(tipo: string, rutaServidor: string): string | null {
+  // El servidor numera los pasos desde 1 (`revocar.2.ruta`); aquí el primero es `revocar.ruta`.
+  const paso = tipo === 'api' ? /^(otorgar|revocar|consultar)\.(\d)\.(.+)$/.exec(rutaServidor) : null;
+  const ruta = paso ? (paso[2] === '1' ? `${paso[1]}.${paso[3]}` : `${paso[1]}.paso${paso[2]}.${paso[3]}`) : rutaServidor;
   const claves = parametrosDe(tipo).map((c) => c.clave)
     .filter((clave) => ruta === clave || ruta.startsWith(`${clave}.`))
     .sort((a, b) => b.length - a.length);

@@ -27,7 +27,8 @@ import {
   TIPOS_CONECTOR, cuerpoConector, esTipoConocido, formularioDesde, parametrosConservados,
   parametrosDelTipo, validarConector, validarParametros,
 } from './connector-catalog';
-import { avisoVisibilidad, resumenParametros } from './connector-params';
+import { avisoVisibilidad, resumenParametros, valoresDesde } from './connector-params';
+import { plantillasDe } from './connector-plantillas';
 import { RegionDeAnuncios } from '../region-de-anuncios';
 import { ConnectorParamFields, idParametro } from './connector-param-fields';
 import { MENSAJE_REVISA, describeConnectorSaveError } from './connector-errors';
@@ -80,6 +81,18 @@ export function ConnectorForm({
     setForm((prev) => ({ ...prev, type: tipo, params }));
     setParamErrors({});
     setAnuncio(resumenParametros(esTipoConocido(tipo) ? TIPOS_CONECTOR[tipo] : tipo, tipo, params));
+  }
+
+  /** Rellena los parámetros y la referencia con la plantilla; no guarda nada. */
+  function aplicarPlantilla(id: string) {
+    const plantilla = plantillasDe(form.type).find((p) => p.id === id);
+    if (!plantilla) return;
+    const params = valoresDesde({ type: plantilla.tipo, params: plantilla.params });
+    setForm((prev) => ({ ...prev, params, credential_ref: plantilla.credential_ref }));
+    setParamErrors({});
+    const aviso = `Plantilla ${plantilla.nombre} aplicada. ${plantilla.aviso}`;
+    setAnuncio(aviso);
+    toast.avisar('info', aviso, 'Plantilla aplicada');
   }
 
   function cambiarParametro(clave: string, valor: string) {
@@ -227,6 +240,24 @@ export function ConnectorForm({
         <legend className="mb-2 block text-xs font-black uppercase tracking-[0.1em] text-label">
           Parámetros del tipo
         </legend>
+        {plantillasDe(form.type).length > 0 ? (
+          <div>
+            <Field label="Plantilla">
+              <Select
+                id={`${PREFIJO}-plantilla`}
+                value=""
+                onChange={(event) => aplicarPlantilla(event.target.value)}
+                aria-describedby={`${PREFIJO}-plantilla-pista`}
+              >
+                <Option value="">Elige una plantilla</Option>
+                {plantillasDe(form.type).map((p) => <Option key={p.id} value={p.id}>{p.nombre}</Option>)}
+              </Select>
+            </Field>
+            <FieldHint id={`${PREFIJO}-plantilla-pista`}>
+              Rellena los parámetros y la referencia de la credencial con un ejemplo; reemplaza lo que haya en el formulario y no se guarda hasta pulsar «Guardar conector».
+            </FieldHint>
+          </div>
+        ) : null}
         {campos.length === 0 ? (
           <p className="text-sm text-label">Este tipo no tiene parámetros editables por ahora.</p>
         ) : (
