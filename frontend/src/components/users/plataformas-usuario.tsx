@@ -17,6 +17,16 @@ type PlataformaUsuario = NonNullable<ManagedUser['platforms']>[number];
 export const CHIPS_MAXIMOS = 4;
 export const CHIPS_CON_RESTO = 3;
 
+/**
+ * Nombre accesible del botón (WCAG 2.5.3): empieza con el texto visible («+N» si lo hay) y
+ * nombra las plataformas, no solo la cantidad.
+ */
+export function nombreBoton(nombres: string[], resto: number, usuario: string): string {
+  const visible = resto > 0 ? `+${resto}, ` : '';
+  const cuantas = nombres.length === 1 ? '1 plataforma' : `${nombres.length} plataformas`;
+  return `${visible}ver ${cuantas} de ${usuario}: ${nombres.join(', ')}`;
+}
+
 const NIVEL: Record<PlataformaUsuario['level'], string> = { usuario: 'Usuario', admin: 'Admin' };
 
 const COLUMNAS: DataColumn<PlataformaUsuario>[] = [
@@ -61,9 +71,9 @@ export function PlataformasUsuario({ user }: { user: ManagedUser }) {
       <button
         type="button"
         onClick={() => setAbierto(true)}
-        aria-label={`Ver las ${plataformas.length} plataformas de ${user.name}`}
+        aria-label={nombreBoton(plataformas.map((p) => p.name), resto, user.name)}
         aria-haspopup="dialog"
-        className="inline-flex min-h-12 min-w-12 cursor-pointer items-center gap-1 rounded-lg"
+        className="foco-visible inline-flex min-h-12 min-w-12 cursor-pointer items-center gap-1 rounded-lg"
       >
         <span className="flex items-center">
           {visibles.map((p) => (
@@ -71,7 +81,7 @@ export function PlataformasUsuario({ user }: { user: ManagedUser }) {
               key={p.id}
               nombre={p.name}
               color={p.bg_color}
-              className="-ml-2 border-2 border-panel-fill first:ml-0"
+              className="-ml-2 border-2 border-panel-fill ring-1 ring-panel-border first:ml-0"
             />
           ))}
         </span>

@@ -45,28 +45,34 @@ describe('PlataformasUsuario', () => {
 
   it('con 2 plataformas muestra 2 chips y no «+N»', () => {
     render(<PlataformasUsuario user={{ ...BASE, platforms: SEIS.slice(0, 2) }} />);
-    const boton = screen.getByRole('button', { name: 'Ver las 2 plataformas de Luis Paz' });
+    const boton = screen.getByRole('button', { name: 'ver 2 plataformas de Luis Paz: Alfa, Beta' });
     expect(boton.querySelectorAll('.nx-chip-solid')).toHaveLength(2);
     expect(boton.textContent).not.toContain('+');
   });
 
   it('con 4 plataformas muestra las 4 sin «+N»', () => {
     render(<PlataformasUsuario user={{ ...BASE, platforms: SEIS.slice(0, 4) }} />);
-    const boton = screen.getByRole('button', { name: /Ver las 4 plataformas/ });
+    const boton = screen.getByRole('button', { name: /^ver 4 plataformas de Luis Paz/ });
     expect(boton.querySelectorAll('.nx-chip-solid')).toHaveLength(4);
     expect(boton.textContent).not.toContain('+');
   });
 
   it('con 6 plataformas muestra 3 chips y «+3»', () => {
     render(<PlataformasUsuario user={{ ...BASE, platforms: SEIS }} />);
-    const boton = screen.getByRole('button', { name: 'Ver las 6 plataformas de Luis Paz' });
+    // WCAG 2.5.3: el nombre empieza con el texto visible «+3» y nombra las plataformas.
+    const boton = screen.getByRole('button', {
+      name: '+3, ver 6 plataformas de Luis Paz: Alfa, Beta, Gamma, Delta, Epsilon, Zeta',
+    });
     expect(boton.querySelectorAll('.nx-chip-solid')).toHaveLength(3);
     expect(boton.textContent).toContain('+3');
+    expect(boton.className).toContain('foco-visible');
+    // Chips superpuestos con anillo del borde de control (3:1 sobre la superficie).
+    for (const chip of boton.querySelectorAll('.nx-chip-solid')) expect(chip.className).toContain('ring-panel-border');
   });
 
   it('el clic abre el modal con la tabla plataforma → nivel', () => {
     render(<PlataformasUsuario user={{ ...BASE, platforms: SEIS }} />);
-    fireEvent.click(screen.getByRole('button', { name: /Ver las 6 plataformas/ }));
+    fireEvent.click(screen.getByRole('button', { name: /ver 6 plataformas de Luis Paz/ }));
     const dialogo = screen.getByRole('dialog', { name: 'Plataformas de Luis Paz' });
     const tabla = within(dialogo).getByRole('table');
     expect(within(tabla).getAllByRole('row')).toHaveLength(7); // encabezado + 6
@@ -86,7 +92,7 @@ describe('UsersList: columna Plataformas', () => {
   it('tiene la columna y abrir el modal no selecciona la fila', async () => {
     render(<UsersList />);
     expect(await screen.findByRole('columnheader', { name: 'Plataformas' })).toBeTruthy();
-    const boton = await screen.findByRole('button', { name: /Ver las 6 plataformas de Luis Paz/ });
+    const boton = await screen.findByRole('button', { name: /ver 6 plataformas de Luis Paz/ });
     const marcada = () =>
       (screen.getByRole('checkbox', { name: 'Seleccionar a Luis Paz' }) as HTMLInputElement).checked;
     fireEvent.click(boton);

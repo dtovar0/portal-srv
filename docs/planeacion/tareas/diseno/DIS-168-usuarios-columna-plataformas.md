@@ -24,3 +24,9 @@
 - `ManagedUser` (campo opcional nuevo): sin efecto en sus otros usos.
 - `icono` (detectado por `impacto.py`): falso positivo, variable local de `users-list.tsx`.
 - Ninguna clase, token ni componente compartido modificado.
+
+## Correcciones de auditor-accesibilidad
+- Nombre accesible con el texto visible y las plataformas: «+N, ver M plataformas de {usuario}: A, B…» (WCAG 2.5.3).
+- Chips superpuestos con anillo `ring-panel-border` (3:1 sobre la superficie) además del borde `panel-fill`.
+- Botón con `foco-visible`.
+- tsc 0, eslint 0, vitest 3816/3816 (salida 0); 5 pruebas fallan sin las correcciones.
