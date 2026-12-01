@@ -6,6 +6,7 @@
 ## [Sin publicar]
 
 ### Cambiado
+- Web: Gestión > Usuarios tiene la columna «Plataformas» (hasta 4 chips, o 3 y «+N»); al hacer clic abre un modal con la tabla plataforma → nivel; `ChipPlataforma` compartido (DIS-168, 2026-12-01).
 - Web: Gestión > Usuarios ya no muestra la insignia «Credenciales enviadas/pendientes»; el resultado del envío se avisa por toast al crear la cuenta (DIS-166, 2026-12-01).
 - Solicitudes: la bandeja acepta `status=todas` (más reciente primero) y búsqueda `q` por solicitante, correo o plataforma; el filtro «Todas» del Historial deja de responder 400. «Todas», «Aprobadas» y «Rechazadas» muestran los últimos 7 días, máximo 50 registros; «Pendientes» completo (FNC-218, 2026-11-28; contrato solicitudes 1.7).
 - Web: en Plataformas > Áreas, el filtro «Estado» usa el `SelectorToolbar` reutilizable (con punto de color por opción); nombre accesible «Filtrar las áreas por estado» (DIS-159, 2026-11-28).
