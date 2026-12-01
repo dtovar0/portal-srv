@@ -2,9 +2,9 @@
 
 | Campo | Valor |
 |---|---|
-| Versión | 1.7 (2026-11-26) |
-| Proveedor | backend (FNC-051, FNC-052, FNC-061, FNC-062; base FNC-049, FNC-050) |
-| Consumidores | web (FNC-069; pantallas DIS-022, DIS-018, DIS-140) |
+| Versión | 1.8 (2026-12-01) |
+| Proveedor | backend (FNC-051, FNC-222, FNC-052, FNC-061, FNC-062; base FNC-049, FNC-050) |
+| Consumidores | web (FNC-069; pantallas DIS-022, DIS-018, DIS-140; DIS-167 para los parámetros de 1.8) |
 | Solicitudes | — |
 
 Convenciones comunes: [README.md](README.md). Cola: Redis + RQ (ADR-003). P9: los tipos `api` (FNC-051), `ssh` (FNC-052) y `bd` (FNC-053) ya tienen esquema de `params` (§ siguientes).
@@ -90,14 +90,73 @@ Esquema cerrado: una clave desconocida → `422` con `fields.params.<campo>`.
 |---|---|---|---|
 | `base_path` | string | No | Empieza con `/`; letras, dígitos y `. _ ~ / : -`; sin `..`; sin marcas |
 | `auth` | object | Sí | `esquema`: `bearer` (`Authorization: Bearer`), `basic` (`Authorization: Basic`, la credencial debe traer usuario) o `cabecera` (el secreto en la cabecera `nombre`; no puede ser `Host`, `Authorization`, `Content-Type`, etc.) |
-| `otorgar`, `revocar` | object | Sí | `metodo` (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`), `ruta` (misma regla que `base_path`, admite marcas), `consulta` (≤ 5 campos de texto con marcas), `cuerpo` (objeto JSON; solo con `POST`/`PUT`/`PATCH`; marcas solo en valores de texto; ≤ 4 niveles), `sin_cambios` (lista de estados 400–499 que cuentan como «ya estaba así») |
-| `consultar` | object | No | Igual que `otorgar`; sin él, consultar da `consulta_no_disponible` (permanente) |
+| `por_nivel` | object | No (v1.8) | `{nivel: {campo: texto}}`: niveles `usuario`/`admin`; ≤ 10 campos por nivel (`[a-z][a-z0-9_]{0,29}`), los mismos en todos los niveles; valores de texto plano de 1 a 200 caracteres, sin llaves ni controles. Se usan como `{nivel.campo}` |
+| `otorgar`, `revocar` | object o lista | Sí | Un **paso** o una lista de 1 a 3 pasos (v1.8). Paso: `metodo` (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`), `ruta` (misma regla que `base_path`, admite marcas), `consulta` (≤ 5 campos de texto con marcas), `cuerpo` (objeto JSON; solo con `POST`/`PUT`/`PATCH`; marcas solo en valores de texto; ≤ 4 niveles), `sin_cambios` (lista de estados 400–499 que cuentan como «ya estaba así»), y desde 1.8 `evaluar`, `capturar` y `si_falta_captura` |
+| `consultar` | object o lista | No | Igual que `otorgar`; sin él, consultar da `consulta_no_disponible` (permanente) |
 
-- Marcas permitidas (datos del servidor, nunca texto del usuario): `{correo}`, `{nivel}`, `{plataforma}`. Cualquier otra, o una llave suelta → `422`.
+- Marcas permitidas (datos del servidor, nunca texto del usuario): `{correo}`, `{nivel}`, `{plataforma}` y, desde 1.8, `{usuario}`, `{nivel.campo}` y `{capturado.nombre}`. Cualquier otra, o una llave suelta → `422`.
 - Ejemplo: `{"base_path": "/api/v1", "auth": {"esquema": "bearer"}, "otorgar": {"metodo": "POST", "ruta": "/usuarios", "cuerpo": {"email": "{correo}", "rol": "{nivel}"}}, "revocar": {"metodo": "DELETE", "ruta": "/usuarios/{correo}"}, "consultar": {"metodo": "GET", "ruta": "/usuarios", "consulta": {"email": "{correo}"}}}`.
 - Salida: solo HTTPS; el host resuelve a IP públicas y se conecta a la IP validada; sin redirecciones; TLS validado (CA del sistema o `CONNECTOR_HTTP_CA_FILE`).
 - Estados: 2xx éxito; `sin_cambios` (por defecto `[404, 410]` al revocar); 408, 425, 429, 500, 502, 503 y 504 transitorios; 3xx y el resto, permanentes. `consultar`: 2xx presente, 404 ausente.
 - Motivos nuevos en la bitácora (mensaje genérico; detalle solo `HTTP <estado>`): `configuracion_invalida`, `valor_no_valido` (cuenta o nivel vacíos, `.`/`..` o con segmento así; `{correo}` sin `@`), `destino_no_permitido`, `tls_no_valido`, `http_rechazado`, `http_transitorio`, `red_no_disponible`, `redireccion_no_permitida`.
+
+### Respuesta JSON, valores por nivel, `{usuario}` y pasos (v1.8, FNC-222)
+Todo es opcional: un `params` anterior funciona sin cambios (no lee el cuerpo, no consulta LDAP). Errores de esquema: `422` con `fields["params.<operación>.<paso>.<campo>"]` (`<paso>` solo si la operación es lista; p. ej. `params.revocar.2.ruta`).
+
+| Campo del paso | Tipo | Regla |
+|---|---|---|
+| `evaluar.error` | ruta | Si existe (y no es `null`) en una respuesta 2xx, la operación es un error permanente `http_rechazado` con detalle fijo `error de la API (código N)` (el `code` solo si es entero) |
+| `evaluar.error_sin_cambios` | lista ≤ 10 de texto (≤ 100) o entero | Solo `otorgar`/`revocar` y con `error`. Un texto coincide (sin distinguir mayúsculas) dentro de cualquier texto del error (`message`, `data`…, ≤ 4 niveles) y un entero con cualquier número (p. ej. `code`); si coincide → `sin_cambios` |
+| `evaluar.ausente_si_vacio` | ruta | Solo `consultar` y en su último paso. Lista vacía = ausente; con elementos = presente; si no es lista → `respuesta_no_valida` |
+| `capturar` | `{nombre: ruta}` | ≤ 3 por paso (`[a-z][a-z0-9_]{0,29}`; un nombre no se repite entre pasos). Texto o entero de 1 a 100 caracteres, sin `/`, `\`, `?`, `#`, controles ni `.`/`..`; si no → `respuesta_no_valida` (no se llama al paso siguiente) |
+| `si_falta_captura` | `error` (por omisión) \| `sin_cambios` | Solo con `capturar`. Captura inexistente: `error` → permanente `respuesta_no_valida`; `sin_cambios` → la operación termina como `sin_cambios` (en `consultar`, ausente) |
+
+- **Rutas simples:** segmentos de `[A-Za-z0-9_-]` separados por `.` (≤ 6, ≤ 100 caracteres): clave de objeto o, si es número, índice de lista (`result.0.userid`). Sin JSONPath, comodines, filtros ni expresiones.
+- **Marcas nuevas:** `{usuario}` es el uid de LDAP (`LDAP_USER_ATTR`) de la cuenta; se busca **al ejecutar**, por correo exacto, **solo si el paso la usa**; nunca se usa el correo como sustituto. Sin uid: `usuario_inexistente`, `persona_ambigua` o `directorio_no_configurado` (permanentes) o `directorio` (transitorio si el directorio no responde). `{nivel.campo}` toma `por_nivel[nivel de la operación][campo]` (solo campos declarados; nivel ausente en `por_nivel` → `valor_no_valido`). `{capturado.nombre}` solo en pasos posteriores al que lo captura. Todas se reemplazan en **una sola pasada** y con la misma codificación y validación (porcentaje en ruta y consulta; `json.dumps` en el cuerpo).
+- **Pasos:** se ejecutan en orden; el primero que da `sin_cambios`, error o ausencia termina la operación; `consultar` devuelve el resultado del último paso. Un error transitorio repite la operación completa (los pasos deben ser idempotentes: consultar antes de borrar). El detalle de un fallo lleva ` (paso N)` si hay varios pasos.
+- **Respuesta:** solo se lee el cuerpo si el paso tiene `evaluar` o `capturar`; hasta `MAXIMO_RESPUESTA_BYTES` (65536). JSON inválido, mayor que el límite o con valor capturado inseguro → permanente `respuesta_no_valida`. El cuerpo nunca se guarda; el `message` y el `data` del tercero no llegan a la bitácora.
+- **Prueba** (`POST .../test`): ejecuta `consultar` con el formato nuevo; la cuenta consultada es la del superadmin, así que `{usuario}` exige que esté en el directorio y `{nivel.campo}` usa el nivel `usuario`.
+- Motivo nuevo: `respuesta_no_valida`.
+- Advertencias de configuración: `error_sin_cambios` coincide por subcadena en todo el error, así que un patrón amplio (p. ej. `not found`) en `revocar` puede dar por hecha una baja que falló; usa textos específicos. `si_falta_captura: "sin_cambios"` en `revocar` da la baja por hecha si la ruta de captura está mal: pruébala antes con `consultar`. Los valores de `por_nivel` no pueden ser `.`/`..` ni tener segmentos así.
+- Web: hasta DIS-167 el formulario del conector no conoce estos campos; **no edites desde la web un conector `api` con el formato nuevo** (al guardar perdería `evaluar`/`capturar`); cárgalo por la API.
+- Fuera de alcance: cambio de nivel por conector (FNC-198).
+
+#### Ejemplo: Zabbix 7.2 (alta y baja de usuarios por JSON-RPC)
+Referencia de credencial `pokemon/zabbix-api` (token de API en el gestor; `Authorization: Bearer`, el campo `auth` del cuerpo ya no existe en 7.2). El login es por LDAP, por eso `user.create` no lleva `passwd`. Reemplaza `ROL_USUARIO`, `GRUPO_USUARIO`, `ROL_ADMIN` y `GRUPO_ADMIN` por los IDs reales (los da el dueño). Zabbix responde HTTP 200 también en los errores, por eso se evalúa `error`.
+```json
+{
+  "auth": {"esquema": "bearer"},
+  "por_nivel": {
+    "usuario": {"rol": "ROL_USUARIO", "grupo": "GRUPO_USUARIO"},
+    "admin": {"rol": "ROL_ADMIN", "grupo": "GRUPO_ADMIN"}
+  },
+  "otorgar": {
+    "metodo": "POST", "ruta": "/api_jsonrpc.php",
+    "cuerpo": {"jsonrpc": "2.0", "id": 1, "method": "user.create",
+               "params": {"username": "{usuario}", "roleid": "{nivel.rol}",
+                          "usrgrps": [{"usrgrpid": "{nivel.grupo}"}]}},
+    "evaluar": {"error": "error", "error_sin_cambios": ["already exists"]}
+  },
+  "consultar": {
+    "metodo": "POST", "ruta": "/api_jsonrpc.php",
+    "cuerpo": {"jsonrpc": "2.0", "id": 1, "method": "user.get",
+               "params": {"filter": {"username": "{usuario}"}, "output": ["userid"]}},
+    "evaluar": {"error": "error", "ausente_si_vacio": "result"}
+  },
+  "revocar": [
+    {"metodo": "POST", "ruta": "/api_jsonrpc.php",
+     "cuerpo": {"jsonrpc": "2.0", "id": 1, "method": "user.get",
+                "params": {"filter": {"username": "{usuario}"}, "output": ["userid"]}},
+     "evaluar": {"error": "error"},
+     "capturar": {"userid": "result.0.userid"}, "si_falta_captura": "sin_cambios"},
+    {"metodo": "POST", "ruta": "/api_jsonrpc.php",
+     "cuerpo": {"jsonrpc": "2.0", "id": 1, "method": "user.delete",
+                "params": ["{capturado.userid}"]},
+     "evaluar": {"error": "error"}}
+  ]
+}
+```
+El host (p. ej. `zabbix.ejemplo.local`) va en `host` del conector y debe estar en `CONNECTOR_ALLOWED_HOSTS`.
 
 ## `params` del tipo `ssh` (FNC-052)
 Esquema cerrado: una clave desconocida → `422` con `fields.params.<campo>`.
@@ -217,3 +276,4 @@ Orden: `created_at` descendente. Respuesta paginada de `Job` (sin `attempts`).
 | 1.5 | 2026-11-24 | FNC-196 (dueño): el conector es un paso **adicional** a los grupos. Todo trabajo usa el proveedor `ldap` (grupo del nivel) y, si la plataforma tiene conector activo, después su `otorgar`/`revocar` (un solo trabajo; reintentos y estados iguales). Un fallo del conector deja el trabajo `fallido` con su error sin revertir el grupo. `PUT /platforms/<id>/connector` funciona en cualquier plataforma (retirado `409 plataforma_sin_conector`). El cambio de nivel solo cambia el grupo (rol por conector: FNC-198) |
 | 1.6 | 2026-11-26 | FNC-213 (dueño): conectores independientes. `GET/POST /connectors`, `GET/PUT/DELETE /connectors/<id>`, `PUT/DELETE /connectors/<id>/platform` (asociar/desasociar), `POST /connectors/<id>/test`; campo `name`; errores `plataforma_con_conector` y `conector_sin_plataforma`; borrar una plataforma desasocia su conector. Rutas por plataforma conservadas |
 | 1.7 | 2026-11-26 | FNC-215: asociar a un destino con accesos vigentes exige `confirmar: true` (`409 plataforma_destino_con_accesos` con `accesos_vigentes`); la auditoría `conector_asociado` guarda `accesos_vigentes_destino`; la baja de una plataforma emite `conector_desasociado`. Aditivo |
+| 1.8 | 2026-12-01 | FNC-222 (dueño): el tipo `api` admite `por_nivel` y las marcas `{usuario}` (uid de LDAP), `{nivel.campo}` y `{capturado.nombre}`; `evaluar` (error en el JSON, `error_sin_cambios`, `ausente_si_vacio`), pasos encadenados (≤ 3) con `capturar` y `si_falta_captura`; motivo `respuesta_no_valida`; ejemplo de Zabbix 7.2. Aditivo: los `params` anteriores no cambian |

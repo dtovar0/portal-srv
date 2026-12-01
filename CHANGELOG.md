@@ -6,6 +6,7 @@
 ## [Sin publicar]
 
 ### Cambiado
+- Conectores: el tipo `api` es genérico para APIs tipo JSON-RPC: `por_nivel` con las marcas `{nivel.campo}`, la marca `{usuario}` (uid de LDAP de la cuenta, resuelto al ejecutar solo si se usa; sin uid, error permanente y nunca el correo), `evaluar` la respuesta JSON (`error`, `error_sin_cambios`, `ausente_si_vacio`) y pasos encadenados (≤ 3) con `capturar` y `{capturado.nombre}`; respuesta leída hasta 64 KiB y nunca guardada; motivo `respuesta_no_valida`. Permite crear y borrar usuarios en Zabbix 7.2 solo con `params` (ejemplo en el contrato). Los conectores `api` existentes no cambian; contrato `conectores-y-ejecuciones` 1.8; no cubre el cambio de nivel (FNC-198) (FNC-222, 2026-12-01).
 - Web: Gestión > Usuarios tiene la columna «Plataformas» (hasta 4 chips, o 3 y «+N»); al hacer clic abre un modal con la tabla plataforma → nivel; `ChipPlataforma` compartido (DIS-168, 2026-12-01).
 - Web: Gestión > Usuarios ya no muestra la insignia «Credenciales enviadas/pendientes»; el resultado del envío se avisa por toast al crear la cuenta (DIS-166, 2026-12-01).
 - Solicitudes: la bandeja acepta `status=todas` (más reciente primero) y búsqueda `q` por solicitante, correo o plataforma; el filtro «Todas» del Historial deja de responder 400. «Todas», «Aprobadas» y «Rechazadas» muestran los últimos 7 días, máximo 50 registros; «Pendientes» completo (FNC-218, 2026-11-28; contrato solicitudes 1.7).

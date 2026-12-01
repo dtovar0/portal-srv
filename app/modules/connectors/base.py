@@ -13,6 +13,7 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from types import MappingProxyType
+from typing import Callable, Optional
 
 from app.modules.provisioning.providers import permanente
 from app.modules.provisioning.saneo import MOTIVO_CONSULTA_NO_DISPONIBLE
@@ -28,12 +29,28 @@ class Destino:
     tiempo_espera: int = 0
 
 
+class UsuarioNoResuelto(Exception):
+    """El uid de LDAP de la cuenta no se pudo obtener (FNC-222).
+
+    Lleva el `ResultadoProveedor` (permanente o transitorio) con el que el
+    conector termina la operación; nunca se usa el correo como sustituto.
+    """
+
+    def __init__(self, resultado):
+        super().__init__(resultado.motivo)
+        self.resultado = resultado
+
+
 @dataclass(frozen=True)
 class SolicitudConector:
     """Lo que el conector necesita para una operación.
 
     - `cuenta`: correo de la cuenta del portal, normalizado en minúsculas
       (dato del servidor, no del formulario).
+    - `usuario_ldap` (FNC-222): función sin argumentos que devuelve el uid de
+      LDAP de la cuenta o lanza `UsuarioNoResuelto`. Se llama solo si el
+      conector usa la marca `{usuario}` (búsqueda perezosa en el directorio);
+      `None` si quien arma la solicitud no sabe resolverlo.
     """
 
     id_operacion: str
@@ -42,6 +59,7 @@ class SolicitudConector:
     nivel: str
     plataforma_id: int
     cuenta: str
+    usuario_ldap: Optional[Callable[[], str]] = None
 
 
 class Conector(ABC):
