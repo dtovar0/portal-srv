@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Versión | 3.3 (2026-11-25) |
+| Versión | 3.4 (2026-12-01) |
 | Proveedor | backend (FNC-064; cliente FNC-040, FNC-041; v2: FNC-138) |
 | Consumidores | web (FNC-069; pantalla DIS-019; v2: FNC-139) |
 | Solicitudes | — |
@@ -86,6 +86,14 @@ Lo lee el generador y la validación del formulario web (sin valores fijos en el
 - Lo devuelve toda respuesta con `ManagedUser` (`GET /users`, escrituras de usuarios, áreas y accesos).
 - `enviadas` significa que el correo con el enlace salió; no que la persona lo abrió ni que su red alcance a Vaultwarden.
 
+## `platforms` en `GET /users` (v3.4, FNC-223)
+| Campo | Tipo | Valor |
+|---|---|---|
+| `platforms` | lista | Plataformas con acceso `activo` de la cuenta, ordenadas por nombre: `{id, name, icon, bg_color, level}` |
+
+- Solo en `GET /users` (no en las escrituras). Mismo alcance que la lista: el admin de área solo ve las plataformas de sus áreas; el superadmin, todas.
+- Una sola consulta para toda la lista. Aditivo.
+
 ## Refresco
 - Sin polling: el estado cambia en el worker, pero el volumen es bajo y lo consulta un admin; se lee al cargar la lista y tras las escrituras propias (alta y reenvío).
 
@@ -122,3 +130,4 @@ Solo superadmin (resto: 401/403). Fuente única: variables `LDAP_*` (ADR-004); s
 | 3.1 | 2026-11-24 | FNC-168: la cuenta del portal nace `auth_source="sso"` (vive en LDAP y entra por Authelia); migración 0019 |
 | 3.2 | 2026-11-24 | FNC-190 (**aditivo**): `POST /users/<id>/rotar-contrasena`; el Send de toda entrega exige un código de 6 dígitos que llega en el mismo correo |
 | 3.3 | 2026-11-25 | FNC-206 (**aditivo**): `503 sin_permiso_en_directorio` cuando LDAP rechaza por permisos (alta de cuenta y rotación); antes `directorio_no_disponible`. `last_error` de la entrega puede ser `sin_permiso_en_directorio` (no se reintenta). Cliente sin cambios obligatorios: ya trata cualquier `503` como error |
+| 3.4 | 2026-12-01 | FNC-223: `GET /users` agrega `platforms` (accesos `activo` por cuenta, dentro del alcance) para la columna Plataformas de Gestión > Usuarios (DIS-168). Aditivo |

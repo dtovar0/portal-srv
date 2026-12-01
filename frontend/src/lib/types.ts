@@ -121,6 +121,14 @@ export interface ManagedUser {
   /** Entrega de la contraseña inicial (usuarios-directorio.md v2); `null` o ausente: sin onboarding del portal. */
   credentials_status?: CredentialsStatus | null;
   credentials_sent_at?: string | null;
+  /** Accesos `activo` del usuario dentro del alcance de quien consulta (usuarios-directorio.md v3.4, FNC-223); ausente = ninguno. */
+  platforms?: {
+    id: number;
+    name: string;
+    icon: string | null;
+    bg_color: string | null;
+    level: 'usuario' | 'admin';
+  }[];
 }
 
 export type CredentialsStatus = 'enviadas' | 'pendientes';
