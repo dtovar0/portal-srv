@@ -6,6 +6,7 @@
 ## [Sin publicar]
 
 ### Cambiado
+- Web: el formulario del conector `api` edita `por_nivel`, hasta 3 pasos por operación con `evaluar`, `capturar` y `si_falta_captura`, y guarda sin perder ningún campo del esquema 1.8; lista las marcas disponibles y trae la plantilla «Zabbix (JSON-RPC)» (DIS-167, 2026-12-01).
 - Conectores: el tipo `api` es genérico para APIs tipo JSON-RPC: `por_nivel` con las marcas `{nivel.campo}`, la marca `{usuario}` (uid de LDAP de la cuenta, resuelto al ejecutar solo si se usa; sin uid, error permanente y nunca el correo), `evaluar` la respuesta JSON (`error`, `error_sin_cambios`, `ausente_si_vacio`) y pasos encadenados (≤ 3) con `capturar` y `{capturado.nombre}`; respuesta leída hasta 64 KiB y nunca guardada; motivo `respuesta_no_valida`. Permite crear y borrar usuarios en Zabbix 7.2 solo con `params` (ejemplo en el contrato). Los conectores `api` existentes no cambian; contrato `conectores-y-ejecuciones` 1.8; no cubre el cambio de nivel (FNC-198) (FNC-222, 2026-12-01).
 - Web: Gestión > Usuarios tiene la columna «Plataformas» (hasta 4 chips, o 3 y «+N»); al hacer clic abre un modal con la tabla plataforma → nivel; `ChipPlataforma` compartido (DIS-168, 2026-12-01).
 - Web: Gestión > Usuarios ya no muestra la insignia «Credenciales enviadas/pendientes»; el resultado del envío se avisa por toast al crear la cuenta (DIS-166, 2026-12-01).
