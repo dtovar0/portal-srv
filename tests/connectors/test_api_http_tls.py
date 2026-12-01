@@ -101,3 +101,36 @@ def test_el_contexto_exige_verificacion_y_tls_12():
     assert contexto.verify_mode == ssl.CERT_REQUIRED
     assert contexto.check_hostname is True
     assert contexto.minimum_version >= ssl.TLSVersion.TLSv1_2
+
+
+def _respuesta_con_cuerpo(cuerpo):
+    return (b'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n'
+            b'Content-Length: ' + str(len(cuerpo)).encode() + b'\r\n\r\n'
+            + cuerpo)
+
+
+def test_sin_limite_no_se_lee_el_cuerpo(servidor_tls):
+    puerto, ca, estado = servidor_tls
+    estado['respuesta'] = _respuesta_con_cuerpo(b'{"a": 1}')
+    respuesta = TransporteHttps().enviar(LOOPBACK, HOST, puerto, 'GET', '/x',
+                                         {}, None, 5, crear_contexto(ca))
+    assert (respuesta.estado, respuesta.cuerpo, respuesta.excedido) == (
+        200, b'', False)
+
+
+def test_con_limite_lee_el_cuerpo_hasta_ese_tamano(servidor_tls):
+    puerto, ca, estado = servidor_tls
+    estado['respuesta'] = _respuesta_con_cuerpo(b'{"a": 1}')
+    respuesta = TransporteHttps().enviar(
+        LOOPBACK, HOST, puerto, 'GET', '/x', {}, None, 5, crear_contexto(ca),
+        limite_cuerpo=8)
+    assert (respuesta.cuerpo, respuesta.excedido) == (b'{"a": 1}', False)
+
+
+def test_con_limite_un_cuerpo_mayor_se_descarta(servidor_tls):
+    puerto, ca, estado = servidor_tls
+    estado['respuesta'] = _respuesta_con_cuerpo(b'{"a": 12}')
+    respuesta = TransporteHttps().enviar(
+        LOOPBACK, HOST, puerto, 'GET', '/x', {}, None, 5, crear_contexto(ca),
+        limite_cuerpo=8)
+    assert (respuesta.cuerpo, respuesta.excedido) == (b'', True)

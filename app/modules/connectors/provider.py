@@ -7,6 +7,8 @@ Por cada operación:
 2. Host en `CONNECTOR_ALLOWED_HOSTS` (se revalida en cada ejecución,
    SEC-CON-07); si no, permanente `host_no_autorizado`.
 3. Cuenta: correo de la cuenta del portal (dato del servidor, SEC-CON-03).
+   La solicitud lleva además `usuario_ldap`, que resuelve el uid de LDAP
+   **solo si el conector usa `{usuario}`** (FNC-222, `usuario_directorio`).
 4. Referencia sin `__` en su variable y sin equivalente en otra plataforma
    (B3); si no, permanente `credencial_no_encontrada`.
    Credencial desde la fuente del despliegue (ADR-005): no encontrada o
@@ -18,6 +20,7 @@ Por cada operación:
    ejecutor.
 """
 import logging
+from functools import lru_cache
 from types import MappingProxyType
 
 from rq.timeouts import JobTimeoutException
@@ -40,6 +43,7 @@ from app.modules.connectors.credenciales import (CredencialNoEncontrada,
                                                  referencia_valida,
                                                  referencias_en_conflicto)
 from app.modules.connectors.registry import obtener_tipo
+from app.modules.connectors.usuario_directorio import resolver_uid
 from app.modules.core.models import Platform
 from app.modules.platforms.tipos import CAMPOS_DN
 from app.modules.provisioning.providers import (Provisioner,
@@ -120,7 +124,8 @@ class ProveedorConector(Provisioner):
             id_operacion=operacion.id_operacion,
             clave_idempotencia=operacion.clave_idempotencia,
             operacion=operacion.operacion, nivel=operacion.nivel,
-            plataforma_id=operacion.plataforma_id, cuenta=cuenta)
+            plataforma_id=operacion.plataforma_id, cuenta=cuenta,
+            usuario_ldap=lru_cache(maxsize=None)(lambda: resolver_uid(cuenta)))
 
     def _credencial(self, configuracion):
         referencia = configuracion.credential_ref
