@@ -64,3 +64,29 @@ def de_usuario(usuario_id, estados, area_ids=None):
         consulta = consulta.filter(Platform.area_id.in_(area_ids))
     return consulta.order_by(PlatformAccessGrant.granted_at.desc(),
                              PlatformAccessGrant.id.desc())
+
+
+def plataformas_activas(usuario_ids, area_ids=None):
+    """Plataformas con acceso `activo` de cada cuenta, por nombre (FNC-223).
+
+    Una sola consulta para toda la lista de Gestión > Usuarios. `area_ids`:
+    solo las plataformas de esas áreas (admin de área); `None` = todas.
+    Devuelve `{usuario_id: [{id, name, icon, bg_color, level}]}`.
+    """
+    if not usuario_ids:
+        return {}
+    consulta = (db.session.query(PlatformAccessGrant.user_id,
+                                 PlatformAccessGrant.level, Platform)
+                .join(Platform, Platform.id == PlatformAccessGrant.platform_id)
+                .filter(PlatformAccessGrant.user_id.in_(usuario_ids),
+                        PlatformAccessGrant.status == ESTADO_ACTIVO))
+    if area_ids is not None:
+        consulta = consulta.filter(Platform.area_id.in_(area_ids))
+    resultado = {}
+    for usuario_id, nivel, plataforma in consulta.order_by(Platform.name,
+                                                           Platform.id):
+        resultado.setdefault(usuario_id, []).append({
+            'id': plataforma.id, 'name': plataforma.name,
+            'icon': plataforma.icon, 'bg_color': plataforma.bg_color,
+            'level': nivel})
+    return resultado

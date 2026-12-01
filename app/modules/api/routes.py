@@ -9,9 +9,10 @@ from flask import Blueprint, jsonify, request
 from flask_login import current_user, login_required
 
 from app import db
-from app.authz import (any_admin_required, area_admin_required, can_manage_area,
+from app.authz import (any_admin_required, managed_area_ids, area_admin_required, can_manage_area,
                        can_manage_user, is_admin, is_area_admin, scoped_areas,
                        scoped_platforms, scoped_users)
+from app.modules.access import consultas as consultas_accesos
 from app.modules.api.helpers import (CUERPO_INVALIDO, NO_ENCONTRADO,
                                      error_response, is_id_list, json_object)
 from app.modules.auth.models import User
@@ -347,9 +348,13 @@ def list_favorites():
 @login_required
 @any_admin_required
 def list_users():
-    """Usuarios que el solicitante puede administrar."""
+    """Usuarios que el solicitante puede administrar, con sus plataformas de
+    acceso activo dentro del mismo alcance (FNC-223)."""
     users = scoped_users().order_by(User.email).all()
-    return jsonify([usuario_gestionado(u) for u in users])
+    plataformas = consultas_accesos.plataformas_activas(
+        [u.id for u in users], None if is_admin() else managed_area_ids())
+    return jsonify([{**usuario_gestionado(u), 'platforms': plataformas.get(u.id, [])}
+                    for u in users])
 
 
 @api_bp.route('/users/<int:user_id>/areas', methods=['PUT'])
