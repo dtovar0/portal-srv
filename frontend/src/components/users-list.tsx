@@ -15,7 +15,6 @@ import { PageHeader } from './page-header';
 import { useSession } from './session-provider';
 import { Badge, ErrorNote, RegionDeAviso } from './ui';
 import { AdminAreasDialog, RemoveAdminDialog } from './users/admin-role-dialog';
-import { ETIQUETA_CREDENCIALES } from './users/estado-entrega';
 import { DirectoryAccountForm } from './users/directory-account-form';
 import { DirectoryPicker } from './users/directory-picker';
 import { PurgePanel } from './users/purge-panel';
@@ -333,17 +332,7 @@ export function UsersList() {
                 <span className="sr-only">{activeLabel}</span>
               </Badge>
 
-              {/* Entrega de la contraseña inicial: con texto, no solo color (FNC-139) */}
-              {user.credentials_status ? (
-                <Badge
-                  tone={user.credentials_status === 'enviadas' ? 'success' : 'warning'}
-                  icon={user.credentials_status === 'enviadas' ? 'exito' : 'aviso'}
-                  title={ETIQUETA_CREDENCIALES[user.credentials_status]}
-                  className="!h-8 !px-3 inline-flex items-center text-xs font-semibold rounded-lg"
-                >
-                  {ETIQUETA_CREDENCIALES[user.credentials_status]}
-                </Badge>
-              ) : null}
+              {/* DIS-166: sin insignia de credenciales; el resultado del envío se avisa por toast al crear. */}
 
               {/* Origen de cuenta */}
               <Badge

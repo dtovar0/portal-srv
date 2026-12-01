@@ -291,7 +291,7 @@ describe('UsersList: alta y edición con las reglas de FNC-044 y DIS-019', () =>
   });
 });
 
-describe('UsersList: credenciales iniciales (FNC-139)', () => {
+describe('UsersList: credenciales iniciales (FNC-139, DIS-166)', () => {
   const ONBOARDING: ManagedUser = {
     ...ADMIN_AREA, id: 8, email: 'ana@ejemplo.local', name: 'Ana Ruiz', role: 'usuario',
     auth_source: 'ldap', credentials_status: 'pendientes', credentials_sent_at: null,
@@ -305,18 +305,16 @@ describe('UsersList: credenciales iniciales (FNC-139)', () => {
     vi.mocked(api.users).mockResolvedValue([ONBOARDING, ENVIADA, ADMIN_AREA]);
   });
 
-  it('muestra el estado con texto y solo en cuentas dadas de alta desde el portal', async () => {
+  it('DIS-166: la tabla no muestra el estado de las credenciales (se avisa por toast al crear)', async () => {
     render(<UsersList />);
     await screen.findByText('Ana Ruiz');
-    expect(screen.getByText('Credenciales pendientes')).toBeTruthy();
-    expect(screen.getByText('Credenciales enviadas')).toBeTruthy();
-    expect(screen.getAllByText(/^Credenciales (enviadas|pendientes)$/)).toHaveLength(2);
+    expect(screen.queryByText(/^Credenciales (enviadas|pendientes)$/)).toBeNull();
+    expect(screen.queryByTitle(/^Credenciales (enviadas|pendientes)$/)).toBeNull();
   });
 
   it('FNC-161: ya no hay botón «Reenviar credenciales» (la contraseña se cambia en Editar)', async () => {
     render(<UsersList />);
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Seleccionar a Ana Ruiz' }));
     expect(screen.queryByRole('button', { name: /Reenviar credenciales/ })).toBeNull();
-    expect(screen.getByText('Credenciales pendientes')).toBeTruthy();
   });
 });
