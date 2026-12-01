@@ -8,8 +8,10 @@
 - El tiempo de espera es por operación de red (conexión, envío y cada
   lectura), no del total de la petición.
 - No sigue redirecciones: devuelve el estado tal cual y quien llama decide.
-- No lee el cuerpo de la respuesta: solo el estado (no se guarda ni se
-  registra nada que venga del servidor remoto).
+- Por omisión no lee el cuerpo de la respuesta: solo el estado. Solo si
+  quien llama pasa `limite_cuerpo` (FNC-222: evaluar una respuesta JSON) se
+  leen a lo más esos bytes; si hay más, `excedido` y el cuerpo queda vacío.
+  El cuerpo se analiza en memoria y nunca se guarda ni se registra.
 """
 import http.client
 import socket
@@ -25,6 +27,8 @@ class ErrorConexion(OSError):
 @dataclass(frozen=True)
 class RespuestaHttp:
     estado: int
+    cuerpo: bytes = b''
+    excedido: bool = False
 
 
 def crear_contexto(archivo_ca=None):
@@ -61,11 +65,18 @@ class _ConexionFijada(http.client.HTTPSConnection):
 class TransporteHttps:
 
     def enviar(self, ip, host, puerto, metodo, ruta, cabeceras, cuerpo,
-               tiempo_espera, contexto):
-        """Estado HTTP de la respuesta; las fallas de red o TLS se propagan."""
+               tiempo_espera, contexto, limite_cuerpo=None):
+        """Respuesta HTTP (estado y, con `limite_cuerpo`, el cuerpo); las
+        fallas de red o TLS se propagan."""
         conexion = _ConexionFijada(host, ip, puerto, contexto, tiempo_espera)
         try:
             conexion.request(metodo, ruta, body=cuerpo, headers=cabeceras)
-            return RespuestaHttp(conexion.getresponse().status)
+            respuesta = conexion.getresponse()
+            if limite_cuerpo is None:
+                return RespuestaHttp(respuesta.status)
+            leido = respuesta.read(limite_cuerpo + 1)
+            if len(leido) > limite_cuerpo:
+                return RespuestaHttp(respuesta.status, b'', True)
+            return RespuestaHttp(respuesta.status, leido)
         finally:
             conexion.close()
