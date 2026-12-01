@@ -11,7 +11,7 @@
  */
 
 import type { IntegrationType } from '@/lib/types';
-import { ButtonLink, Field, Option, Select, TextInput } from '../form';
+import { Field, Option, Select, TextInput } from '../form';
 import { describedBy, FieldErrorNote, FieldHint } from './field-notes';
 
 /** Valores de la sección; `''` = sin elegir (alta) o sin cambiar (edición). */
@@ -28,7 +28,6 @@ export const TIPOS_INTEGRACION: { value: IntegrationType; label: string }[] = [
 
 /** Ejemplo de formato del contrato (sin datos reales). */
 const EJEMPLO_DN = 'cn=contabilidad-usuario,ou=finanzas,ou=plataformas,dc=ejemplo,dc=local';
-const RUTA_CONECTORES = '/admin/connectors';
 /** Largo máximo de un DN (columna del backend, `LARGO_DN`). */
 const LARGO_DN = 512;
 
@@ -113,7 +112,7 @@ export function PlatformIntegrationFields({
           </Field>
           <FieldHint id={`${ids.integration_type}-hint`}>
             Cómo se da el acceso: con grupos del directorio (quien está en el grupo entra) o con un
-            conector que crea la cuenta en la plataforma.
+            conector (definido en el código) que crea la cuenta en la plataforma.
           </FieldHint>
           <FieldErrorNote id={`${ids.integration_type}-error`} message={errors.integration_type} />
         </div>
@@ -183,16 +182,9 @@ export function PlatformIntegrationFields({
       ) : null}
 
       {tipo === 'conector' ? (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs text-label">
-            El acceso lo da un conector, que se configura aparte.
-          </p>
-          {isSuperadmin ? (
-            <ButtonLink href={RUTA_CONECTORES} variant="secondary">
-              Configurar conectores
-            </ButtonLink>
-          ) : null}
-        </div>
+        <p className="text-xs text-label">
+          Los conectores se configuran en el código (<code>conectores/conectores.yaml</code>).
+        </p>
       ) : null}
     </section>
   );

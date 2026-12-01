@@ -10,8 +10,6 @@ import { ApproveDialog } from '@/components/access/approve-dialog';
 import { RejectDialog } from '@/components/access/reject-dialog';
 import { RevokeAccessDialog } from '@/components/users/revoke-access-dialog';
 import { AdminAreasDialog, RemoveAdminDialog } from '@/components/users/admin-role-dialog';
-import { ConnectorDeleteDialog } from '@/components/connectors/connector-delete-dialog';
-import { ConnectorDissociateDialog } from '@/components/connectors/connector-dissociate-dialog';
 import { JobRetryDialog } from '@/components/connectors/job-retry-dialog';
 
 afterEach(cleanup);
@@ -81,22 +79,6 @@ describe('describedBy y botón de confirmar', () => {
     expect(descripcion()).toContain('dejará de administrar: Finanzas');
     expect(descripcion()).toContain('accesos automáticos');
     expect(confirmar(/^Quitar admin$/).className).toContain(PELIGRO);
-  });
-
-  it('Eliminar conector: describe el efecto; botón de peligro', () => {
-    render(<ConnectorDeleteDialog connector={{ id: 4, name: 'Jira', platform: null }} onClose={nada} onDeleted={nada} onStale={nada} />);
-    expect(descripcion()).toContain('el conector «Jira»');
-    expect(descripcion()).toContain('accesos vigentes');
-    expect(confirmar(/^Eliminar$/).className).toContain(PELIGRO);
-  });
-
-  it('Desasociar conector: describe el efecto; botón de peligro', () => {
-    render(<ConnectorDissociateDialog
-      connector={{ id: 4, name: 'Jira', platform: { id: 1, name: 'Wiki', area_id: null, area: null } }}
-      onClose={nada} onDone={nada} onStale={nada} />);
-    expect(descripcion()).toContain('«Jira» dejará de estar asociado a Wiki');
-    expect(descripcion()).toContain('no se borra');
-    expect(confirmar(/^Desasociar$/).className).toContain(PELIGRO);
   });
 
   it('Reintentar ejecución: describe el efecto; botón primario', () => {

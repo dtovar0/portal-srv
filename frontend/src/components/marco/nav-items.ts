@@ -35,7 +35,6 @@ export const NAV: readonly NavItem[] = [
   { href: '/approvals', label: 'Solicitudes', icono: 'solicitudes', seccion: 'Gestión', requires: 'any_admin' },
   { href: '/areas', label: 'Áreas', icono: 'areas', seccion: 'Gestión', requires: 'any_admin' },
   { href: '/users', label: 'Usuarios', icono: 'usuarios', seccion: 'Gestión', requires: 'any_admin' },
-  { href: '/admin/connectors', label: 'Conectores', icono: 'marca', seccion: 'Gestión', requires: 'admin' },
   { href: '/inventory', label: 'Auditoría usuarios', icono: 'inventario', seccion: 'Gestión', requires: 'any_admin' },
   { href: '/settings', label: 'Ajustes', icono: 'ajustes', seccion: 'Sistema', requires: 'any_admin' },
   { href: '/admin/jobs', label: 'Ejecuciones', icono: 'ejecuciones', seccion: 'Sistema', requires: 'any_admin' },

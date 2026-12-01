@@ -161,7 +161,7 @@ describe('Menú móvil', () => {
   it.each<[Rol, number]>([
     ['usuario', 1],
     ['admin_area', 10],  // DIS-126: + Solicitudes
-    ['administrador', 11],
+    ['administrador', 10],
   ])('%s ve en el menú móvil las mismas entradas que en la barra lateral (%i)', async (rol, n) => {
     const boton = await montar(rol);
     const panel = abrir(boton);

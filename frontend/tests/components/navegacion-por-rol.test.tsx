@@ -52,7 +52,7 @@ const ESPERADO: Record<Rol, string[]> = {
     'Auditoría usuarios', 'Ejecuciones',
   ],
   administrador: [
-    ...COMUNES_ADMIN, 'Plataformas', 'Solicitudes', 'Conectores', 'Áreas', 'Usuarios',
+    ...COMUNES_ADMIN, 'Plataformas', 'Solicitudes', 'Áreas', 'Usuarios',
     'Auditoría usuarios', 'Ejecuciones',
   ],
 };
@@ -113,5 +113,16 @@ describe('RequireRole', () => {
       expect(screen.queryByText('pantalla protegida')).toBeNull();
       expect(llamadaApi).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe('Menú sin Conectores (DIS-169)', () => {
+  it('el superadmin no ve «Conectores» ni enlace a /admin/connectors', async () => {
+    sesionSimulada.mockResolvedValue(sesion('administrador'));
+    render(<AppShell>contenido</AppShell>);
+
+    const nav = await screen.findByRole('navigation', { name: 'Principal' });
+    expect(within(nav).queryByText('Conectores')).toBeNull();
+    expect(nav.querySelector('a[href="/admin/connectors"]')).toBeNull();
   });
 });
