@@ -19,6 +19,7 @@ import { DirectoryAccountForm } from './users/directory-account-form';
 import { DirectoryPicker } from './users/directory-picker';
 import { PurgePanel } from './users/purge-panel';
 import { useToast } from './toast';
+import { PlataformasUsuario } from './users/plataformas-usuario';
 import { UserAccessPanel } from './users/user-access-panel';
 import { UserForm } from './users/user-form';
 import { esCuentaDelDirectorio, etiquetaOrigen } from '@/lib/origen-cuenta';
@@ -373,6 +374,13 @@ export function UsersList() {
             )}
           </div>
         ),
+      },
+      {
+        key: 'plataformas',
+        header: 'Plataformas',
+        headerClassName: 'px-6 py-2 font-black tracking-wider text-primary-text select-none',
+        cellClassName: 'px-6 py-1.5',
+        cell: (user) => <PlataformasUsuario user={user} />,
       },
     ],
     // `toggleAll`/`toggleUser` leen `selectedUserIds` (= `activeSelectedIds`, en las dependencias)
