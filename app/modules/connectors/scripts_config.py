@@ -196,9 +196,11 @@ def _problemas_entrada(clave, datos, entorno, cfg):
     if not isinstance(datos, dict):
         problemas.append('La entrada debe ser un objeto.')
         return problemas, None, True
-    for campo in datos:
-        if campo not in CAMPOS:
-            problemas.append(f'Campo no admitido: `{campo}`.')
+    # FNC-229 (B1): no se repite el nombre del campo desconocido: un secreto
+    # mal indentado podría haber quedado como clave y llegaría al log.
+    if any(campo not in CAMPOS for campo in datos):
+        problemas.append('Campo no admitido (revisa la indentación); los '
+                         f'válidos son: {", ".join(f"`{c}`" for c in CAMPOS)}.')
     for campo in OBLIGATORIOS:
         if campo not in datos:
             problemas.append(f'Falta `{campo}`.')
@@ -304,3 +306,15 @@ def leer_definiciones(ruta=None, entorno=None):
     _conflictos_de_credencial(entradas)
     aviso = _aviso_de_permisos(Path(ruta), datos)
     return Lectura(entradas, (aviso,) if aviso else ())
+
+
+CLAVE_NO_VALIDA = '<clave no válida>'
+
+
+def clave_visible(clave):
+    """La clave tal cual si tiene forma de clave de plataforma; si no, un
+    texto fijo (FNC-229, B1: un secreto pegado como clave no se imprime)."""
+    if (isinstance(clave, str) and clave and len(clave) <= LARGO_NOMBRE
+            and identificador(clave) == clave):
+        return clave
+    return CLAVE_NO_VALIDA

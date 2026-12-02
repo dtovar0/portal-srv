@@ -220,6 +220,18 @@ def test_cli_validar_entrada_inactiva_sin_plataforma_solo_avisa(app, escena):
     assert '[zabix] Aviso: no hay ninguna plataforma con esta clave' in resultado.output
 
 
+def test_cli_validar_no_imprime_una_clave_que_parece_secreto(app, escena, caplog):
+    """FNC-229 (B1): un secreto pegado como clave de entrada no sale en la
+    salida de `validar` ni en el log."""
+    centinela = 'Tok3n-Centinela-XYZ'
+    escena.declarar(yaml_de_la_escena() + f'\n"{centinela}": {{}}\n')
+    resultado = cli(app, 'validar')
+    assert resultado.exit_code == 1
+    assert centinela not in resultado.output
+    assert '<clave no válida>' in resultado.output
+    assert centinela not in caplog.text
+
+
 def test_cli_validar_con_el_yaml_roto(app, escena):
     escena.declarar('zabbix: [sin cerrar')
     resultado = cli(app, 'validar')

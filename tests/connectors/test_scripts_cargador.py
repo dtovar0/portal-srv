@@ -39,7 +39,9 @@ def test_un_archivo_vacio_no_tiene_conectores(tmp_path):
 
 def test_una_clave_desconocida_es_un_error(tmp_path):
     cat = catalogo(tmp_path, yaml_zabbix(extra='  nuevo: 1\n'))
-    assert 'Campo no admitido: `nuevo`' in mensajes(cat)
+    assert 'Campo no admitido (revisa la indentación)' in mensajes(cat)
+    # FNC-229 (B1): el nombre del campo no se repite (podría ser un secreto).
+    assert 'nuevo' not in mensajes(cat)
     assert not cat.entradas['zabbix'].lista
 
 

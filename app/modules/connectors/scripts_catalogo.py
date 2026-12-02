@@ -18,7 +18,8 @@ import threading
 from app.modules.connectors.scripts_cargador import (Catalogo, EntradaCatalogo,
                                                      cargar_catalogo,
                                                      ruta_del_script)
-from app.modules.connectors.scripts_config import ruta_del_archivo
+from app.modules.connectors.scripts_config import (clave_visible,
+                                                   ruta_del_archivo)
 from app.modules.platforms.grupos import identificador
 
 logger = logging.getLogger(__name__)
@@ -51,8 +52,8 @@ def _firma(catalogo=None):
 
 def registrar_problemas(catalogo):
     for clave, mensaje in catalogo.problemas():
-        logger.error('Conectores en código: %s%s', f'[{clave}] ' if clave
-                     else '', mensaje)
+        logger.error('Conectores en código: %s%s',
+                     f'[{clave_visible(clave)}] ' if clave else '', mensaje)
 
 
 def obtener_catalogo():

@@ -39,3 +39,6 @@
 
 ## Bitácora
 - 2026-12-02: implementada, auditada y cerrada.
+
+## Cierre del orquestador (B1 corregido)
+- B1: el mensaje de campo desconocido ya no repite su nombre (lista los válidos) y las claves de entrada sin forma de clave de plataforma salen como `<clave no válida>` en `flask conectores validar` y en el log (`clave_visible`). Pruebas de regresión (fallaron antes del cambio). `tests/connectors` + pre-commit: 1053 passed.
