@@ -5,23 +5,33 @@
 #   sudo utils/restaurar.sh ARCHIVO [--si] [--solo-bd | --solo-archivos]
 #                           [--con-sistema] [--frase-archivo ARCHIVO]
 #                           [--destino DIR] [--name NOMBRE] [--user CUENTA]
+#                           [--permitir-archivo-ajeno]
 #
 # En este orden:
-#   1. verifica el archivo: descifra si es .gpg (--frase-archivo, 600), solo
-#      admite archivos y carpetas con rutas seguras, y comprueba el MANIFIESTO
-#      y el SHA-256 de cada archivo; si algo no coincide, no toca nada
+#   1. verifica el archivo: debe ser de root, igual que su carpeta, y sin
+#      escritura de grupo ni de otros (--permitir-archivo-ajeno lo acepta con
+#      un aviso); lo copia a una carpeta de trabajo de root y solo usa esa
+#      copia: descifra si es .gpg (--frase-archivo, 600), solo admite archivos
+#      y carpetas con rutas seguras, y comprueba el MANIFIESTO y el SHA-256 de
+#      cada archivo; si algo no coincide, no toca nada. Las sumas detectan
+#      daño accidental, no alteraciones: solo el cifrado (--cifrar al
+#      respaldar) protege frente a quien no tiene la frase
 #   2. si el respaldo es de otro motor de BD que el del .env actual, se niega
 #   3. muestra qué va a restaurar y pide escribir el nombre del despliegue
 #      (--si lo omite, para automatizar)
 #   4. detiene frontend, worker y backend
-#   5. respalda el estado actual con utils/respaldar.sh (sin retención); si
-#      falla, vuelve a arrancar los servicios sin haber tocado nada
+#   5. respalda el estado actual con utils/respaldar.sh (sin retención;
+#      cifrado si se pasó --frase-archivo); si falla, vuelve a arrancar los
+#      servicios sin haber tocado nada
 #   6. restaura la BD en la BD del .env ACTUAL (MySQL: vacía sus tablas y
-#      carga el volcado; PostgreSQL: borra los objetos del usuario en public y
-#      pg_restore --clean --if-exists; SQLite: reemplaza instance/nexus.db)
+#      carga el volcado con el cliente sin comandos del sistema; PostgreSQL:
+#      borra los objetos del usuario en public y pg_restore --clean
+#      --if-exists; SQLite: reemplaza instance/nexus.db)
 #   7. restaura .env, conectores/conectores.yaml, conectores/*.py, instance/,
-#      uploads/ y storage/ con su dueño y permisos (deploy/env_seguro.sh y
-#      deploy/propiedad.sh)
+#      uploads/ y storage/ con su dueño y permisos. Root no crea ni cambia
+#      nada dentro de carpetas de la cuenta de servicio: cada archivo o
+#      carpeta se prepara con su dueño y modo en una carpeta de root del
+#      prefijo y entra con un rename
 #   8. con --con-sistema, instala también el .conf de nginx y las unidades
 #      systemd del respaldo (sin ella no se tocan: install.sh las genera)
 #   9. alembic upgrade head (el respaldo puede ser de una versión anterior)
@@ -31,7 +41,8 @@
 # --solo-bd / --solo-archivos limitan el paso 6 o el 7 (con --solo-archivos no
 # se migra). --destino es donde queda el respaldo previo (por omisión
 # /var/backups/<nombre>). --user fija la cuenta de servicio si no hay unidad
-# <nombre>-backend de la que leerla.
+# <nombre>-backend de la que leerla. El prefijo debe ser de root y sin
+# escritura de grupo ni de otros (como lo deja install.sh).
 #
 # Códigos de salida: 0 bien; 1 falló (ver el mensaje: dice cómo volver al
 # estado previo); 2 opción no válida; 3 falta un requisito; 4 el respaldo no
@@ -58,8 +69,9 @@ FRASE_ARCHIVO=""
 DESTINO=""
 NOMBRE_OPCION=""
 CUENTA_OPCION=""
+PERMITIR_AJENO=0
 
-uso() { sed -n '2,38p' "$0"; }
+uso() { sed -n '2,/^$/p' "$0"; }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -67,6 +79,7 @@ while [[ $# -gt 0 ]]; do
         --solo-bd)        SOLO_BD=1; shift ;;
         --solo-archivos)  SOLO_ARCHIVOS=1; shift ;;
         --con-sistema)    CON_SISTEMA=1; shift ;;
+        --permitir-archivo-ajeno) PERMITIR_AJENO=1; shift ;;
         --frase-archivo)  FRASE_ARCHIVO="${2:-}"; shift 2 || { uso >&2; exit "$RESPALDO_ERR_USO"; } ;;
         --destino)        DESTINO="${2:-}"; shift 2 || { uso >&2; exit "$RESPALDO_ERR_USO"; } ;;
         --name)           NOMBRE_OPCION="${2:-}"; shift 2 || { uso >&2; exit "$RESPALDO_ERR_USO"; } ;;
@@ -106,11 +119,24 @@ if [[ -L "$ARCHIVO" || ! -f "$ARCHIVO" ]]; then
     _resp_error "$ARCHIVO no existe o no es un archivo regular"; exit "$RESPALDO_ERR_REQUISITO"
 fi
 ARCHIVO="$(realpath -- "$ARCHIVO")"
+# Sin cifrar, el respaldo no está autenticado: quien pueda escribir el archivo
+# o su carpeta podría cambiarlo por uno falsificado (un .env, unidades o un
+# volcado a su gusto) que root restauraría.
+if ! respaldo_de_root "$ARCHIVO" || ! respaldo_de_root "$(dirname -- "$ARCHIVO")"; then
+    if (( PERMITIR_AJENO )); then
+        printf 'AVISO: %s o su carpeta no son de root o tienen escritura de grupo u otros; se restaura igual (--permitir-archivo-ajeno): confirmar que nadie más pudo cambiarlo\n' "$ARCHIVO" >&2
+    else
+        _resp_error "$ARCHIVO o su carpeta no son de root o tienen escritura de grupo u otros: alguien más pudo cambiarlo. Moverlo a una carpeta de root (chown root; chmod go-w) o, si se confía en su origen, usar --permitir-archivo-ajeno"
+        exit "$RESPALDO_ERR_REQUISITO"
+    fi
+fi
 CIFRADO=0
 [[ "$ARCHIVO" == *.gpg ]] && CIFRADO=1
-if (( CIFRADO )); then
-    [[ -n "$FRASE_ARCHIVO" ]] \
-        || { _resp_error "el respaldo está cifrado: indicar --frase-archivo ARCHIVO"; exit "$RESPALDO_ERR_USO"; }
+if (( CIFRADO )) && [[ -z "$FRASE_ARCHIVO" ]]; then
+    _resp_error "el respaldo está cifrado: indicar --frase-archivo ARCHIVO"; exit "$RESPALDO_ERR_USO"
+fi
+# Con frase, también el respaldo previo del estado actual sale cifrado.
+if [[ -n "$FRASE_ARCHIVO" ]]; then
     respaldo_exigir_frase "$FRASE_ARCHIVO" || exit "$RESPALDO_ERR_REQUISITO"
 fi
 PY="$(respaldo_python)" || exit "$RESPALDO_ERR_REQUISITO"
@@ -124,6 +150,10 @@ DESTINO="$(realpath -- "$DESTINO")"
 FASE=""            # verificando | detenidos | restaurando | arrancando | terminado
 DETENIDAS=()
 PREVIO=""
+# Opciones que necesita la orden de vuelta atrás con el respaldo previo.
+VOLVER_OPCIONES=""
+(( CON_SISTEMA )) && VOLVER_OPCIONES+=" --con-sistema"
+[[ -n "$FRASE_ARCHIVO" ]] && VOLVER_OPCIONES+=" --frase-archivo $FRASE_ARCHIVO"
 al_salir() {
     local codigo=$?
     trap - EXIT
@@ -138,8 +168,8 @@ al_salir() {
                 printf '\nNo se restauró nada. Se vuelven a arrancar los servicios.\n' >&2
                 (( ${#DETENIDAS[@]} )) && actualizar_arrancar "${DETENIDAS[@]}" >&2 ;;
             restaurando)
-                printf '\nLa restauración quedó A MEDIAS y los servicios DETENIDOS.\nVolver al estado anterior con el respaldo previo:\n  sudo %s %s --si\n' \
-                    "$PREFIJO/utils/restaurar.sh" "$PREVIO" >&2 ;;
+                printf '\nLa restauración quedó A MEDIAS y los servicios DETENIDOS.\nVolver al estado anterior con el respaldo previo:\n  sudo %s %s --si%s\n' \
+                    "$PREFIJO/utils/restaurar.sh" "$PREVIO" "$VOLVER_OPCIONES" >&2 ;;
             arrancando)
                 printf '\nLa restauración se aplicó pero algún servicio no quedó en marcha (ver\narriba). Estado anterior en: %s\n' "$PREVIO" >&2 ;;
         esac
@@ -157,16 +187,20 @@ mkdir -m 700 "$X"
 
 # --- 1. Verificar -----------------------------------------------------------
 _resp_paso "Verificar $(basename -- "$ARCHIVO")"
-TARGZ="$ARCHIVO"
+# Todo se hace sobre una copia en la carpeta de trabajo de root: lo que se
+# valida es exactamente lo que se extrae, aunque el original cambie después.
+TARGZ="$TRABAJO/respaldo.tar.gz"
 if (( CIFRADO )); then
+    cp -- "$ARCHIVO" "$TRABAJO/respaldo.gpg"
     GNUPG_DIR="$TRABAJO/gnupg"
     mkdir -m 700 "$GNUPG_DIR"
-    TARGZ="$TRABAJO/respaldo.tar.gz"
     if ! gpg --homedir "$GNUPG_DIR" --batch --yes --quiet --pinentry-mode loopback \
-            --passphrase-file "$FRASE_ARCHIVO" --decrypt --output "$TARGZ" "$ARCHIVO"; then
+            --passphrase-file "$FRASE_ARCHIVO" --decrypt --output "$TARGZ" "$TRABAJO/respaldo.gpg"; then
         _resp_error "no se pudo descifrar (frase incorrecta o archivo alterado)"; exit "$RESPALDO_ERR_VERIFICACION"
     fi
     _resp_nota "descifrado"
+else
+    cp -- "$ARCHIVO" "$TARGZ"
 fi
 # Solo archivos y carpetas, con rutas relativas sin '..' y bajo las partes
 # conocidas: un archivo alterado no escribe fuera ni deja enlaces.
@@ -189,6 +223,12 @@ then
     exit "$RESPALDO_ERR_VERIFICACION"
 fi
 tar -C "$X" --no-same-owner -xzf "$TARGZ"
+# Segunda barrera: tras extraer, nada que no sea archivo regular o carpeta.
+raro="$(find "$X" ! -type f ! -type d -print -quit)"
+if [[ -n "$raro" ]]; then
+    _resp_error "miembro no admitido en el respaldo (no es archivo ni carpeta): ${raro#"$X"/}"
+    exit "$RESPALDO_ERR_VERIFICACION"
+fi
 M="$X/MANIFIESTO"
 [[ -f "$M" ]] || { _resp_error "el respaldo no tiene MANIFIESTO"; exit "$RESPALDO_ERR_VERIFICACION"; }
 manifiesto() { sed -n '/^archivos:$/q; s/^'"$1"': //p' "$M" | head -n 1; }
@@ -205,7 +245,7 @@ if ! cmp -s "$TRABAJO/reales" "$TRABAJO/listados"; then
     exit "$RESPALDO_ERR_VERIFICACION"
 fi
 if ! (cd "$X" && sha256sum --quiet --strict -c "$TRABAJO/sumas" >&2); then
-    _resp_error "algún SHA-256 no coincide: el respaldo está alterado o dañado"
+    _resp_error "algún SHA-256 no coincide: el respaldo está dañado (las sumas detectan daño accidental; solo el cifrado protege frente a alteraciones)"
     exit "$RESPALDO_ERR_VERIFICACION"
 fi
 MOTOR_RESPALDO="$(manifiesto motor_bd)"
@@ -274,6 +314,25 @@ if (( RESTAURAR_ARCHIVOS )) || [[ "$MOTOR_RESPALDO" == sqlite ]]; then
         exit "$RESPALDO_ERR_REQUISITO"
     fi
     GRUPO="$(id -gn "$CUENTA")"
+    # Las copias se preparan en una carpeta de root del prefijo (ETAPA) y
+    # entran con rename: el prefijo no puede ser escribible por la cuenta.
+    if ! respaldo_de_root "$PREFIJO"; then
+        _resp_error "$PREFIJO debe ser de root y sin escritura de grupo ni de otros (como lo deja install.sh)"
+        exit "$RESPALDO_ERR_REQUISITO"
+    fi
+    ETAPA="$(mktemp -d "$PREFIJO/.restaurando.XXXXXX")"
+    RESPALDO_TEMPORALES+=("$ETAPA")
+fi
+# MySQL: el cliente carga el volcado sin comandos del sistema (`\!`, system):
+# un volcado falsificado no ejecuta nada como root.
+if (( RESTAURAR_BD )) && [[ "$MOTOR_RESPALDO" == mysql ]]; then
+    command -v mysql >/dev/null || { _resp_error "falta el cliente mysql"; exit "$RESPALDO_ERR_REQUISITO"; }
+    MYSQL_SIN_SISTEMA=--skip-system-command
+    [[ "$(mysql --version 2>/dev/null)" == *MariaDB* ]] && MYSQL_SIN_SISTEMA=--sandbox
+    if ! mysql --no-defaults "$MYSQL_SIN_SISTEMA" --version >/dev/null 2>&1; then
+        _resp_error "el cliente mysql no admite $MYSQL_SIN_SISTEMA (MySQL 8.0.40+ o MariaDB 10.5.25+); sin ella un volcado podría ejecutar comandos del sistema: actualizar el cliente"
+        exit "$RESPALDO_ERR_REQUISITO"
+    fi
 fi
 LOGDIR="$(systemctl show -p ReadWritePaths --value "$BACKEND" 2>/dev/null | awk '{print $1}' || true)"
 : "${LOGDIR:=/var/log/$NOMBRE}"
@@ -291,8 +350,9 @@ fi
 
 # --- 5. Respaldo previo -------------------------------------------------------
 _resp_paso "Respaldo del estado actual"
-salida_previo="$("$PREFIJO/utils/respaldar.sh" --sin-servicios --name "$NOMBRE" \
-                 --destino "$DESTINO" --retener-dias 0)" \
+args_previo=(--sin-servicios --name "$NOMBRE" --destino "$DESTINO" --retener-dias 0)
+[[ -n "$FRASE_ARCHIVO" ]] && args_previo+=(--cifrar --frase-archivo "$FRASE_ARCHIVO")
+salida_previo="$("$PREFIJO/utils/respaldar.sh" "${args_previo[@]}")" \
     || { printf '%s\n' "$salida_previo"; _resp_error "falló el respaldo previo"; exit "$RESPALDO_ERR_FALLO"; }
 printf '%s\n' "$salida_previo" | sed 's/^/    /'
 PREVIO="$(sed -n 's/^Respaldo completo: //p' <<< "$salida_previo")"
@@ -308,7 +368,7 @@ restaurar_mysql() {
     [[ "$db" =~ ^[A-Za-z0-9_][A-Za-z0-9_\$-]{0,63}$ ]] || { _resp_error "DB_NAME no válido"; return 1; }
     # Vaciar antes: una tabla que el respaldo no conoce haría fallar las
     # migraciones posteriores (ya existiría).
-    tablas="$(mysql --defaults-extra-file="$cred" -N -B -e \
+    tablas="$(mysql --defaults-extra-file="$cred" "$MYSQL_SIN_SISTEMA" -N -B -e \
         "SELECT table_name, table_type FROM information_schema.tables WHERE table_schema = DATABASE()" "$db")"
     sql="$TRABAJO/vaciar.sql"
     printf 'SET FOREIGN_KEY_CHECKS=0;\n' > "$sql"
@@ -322,7 +382,7 @@ restaurar_mysql() {
         fi
     done <<< "$tablas"
     cat "$sql" "$X/$BD_ARCHIVO" <(printf 'SET FOREIGN_KEY_CHECKS=1;\n') \
-        | mysql --defaults-extra-file="$cred" "$db"
+        | mysql --defaults-extra-file="$cred" "$MYSQL_SIN_SISTEMA" "$db"
 }
 
 # Objetos del usuario de la BD en el esquema public (tablas, vistas,
@@ -361,25 +421,34 @@ restaurar_postgresql() {
         --exit-on-error "${args_pg[@]}" "$X/$BD_ARCHIVO"
 }
 
+# instance/ es de la cuenta de servicio: un proceso suyo podría cambiar
+# cualquier ruta de dentro por un enlace (p. ej. a /etc/shadow) entre dos
+# órdenes de root. Por eso la copia se prepara con dueño y modo en ETAPA (de
+# root, mismo sistema de archivos) y entra con un rename, que reemplaza la
+# entrada sin seguir enlaces (-T: tampoco entra en una carpeta).
 restaurar_sqlite() {
-    local destino="$PREFIJO/$RESPALDO_SQLITE_RELATIVA" carpeta tmp
+    local destino="$PREFIJO/$RESPALDO_SQLITE_RELATIVA" carpeta nuevo
     carpeta="$(dirname -- "$destino")"
     [[ -L "$carpeta" || -L "$destino" ]] && { _resp_error "instance/ o la BD SQLite es un enlace"; return 1; }
     "$PY" -I -c 'import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); sys.exit(c.execute("PRAGMA integrity_check").fetchone()[0] != "ok")' \
         "$X/$BD_ARCHIVO" || { _resp_error "la BD SQLite del respaldo no pasa integrity_check"; return 1; }
     mkdir -p -- "$carpeta"
-    tmp="$(mktemp "$carpeta/.restaurando.XXXXXX")"
-    cp -- "$X/$BD_ARCHIVO" "$tmp"
-    chown "$CUENTA:$GRUPO" "$tmp"; chmod 600 "$tmp"
+    if [[ "$(stat -c %d -- "$ETAPA")" != "$(stat -c %d -- "$carpeta")" ]]; then
+        _resp_error "instance/ está en otro sistema de archivos que $PREFIJO: no se puede reemplazar la BD SQLite de forma atómica; restaurarla a mano"
+        return 1
+    fi
+    nuevo="$ETAPA/${destino##*/}"
+    cp -- "$X/$BD_ARCHIVO" "$nuevo"
+    chown -h "$CUENTA:$GRUPO" "$nuevo"
+    chmod 600 "$nuevo"
     rm -f -- "$destino-wal" "$destino-shm" "$destino-journal"
-    mv -f -- "$tmp" "$destino"
+    mv -fT -- "$nuevo" "$destino"
 }
 
 if (( RESTAURAR_BD )); then
     _resp_paso "Restaurar la base de datos ($MOTOR_RESPALDO)"
     case "$MOTOR_RESPALDO" in
-        mysql)      command -v mysql >/dev/null || { _resp_error "falta el cliente mysql"; exit "$RESPALDO_ERR_FALLO"; }
-                    restaurar_mysql ;;
+        mysql)      restaurar_mysql ;;
         postgresql) command -v psql >/dev/null && command -v pg_restore >/dev/null \
                         || { _resp_error "faltan psql o pg_restore"; exit "$RESPALDO_ERR_FALLO"; }
                     restaurar_postgresql ;;
@@ -389,37 +458,68 @@ if (( RESTAURAR_BD )); then
 fi
 
 # --- 7. Archivos ----------------------------------------------------------------
-# reemplazar_archivo ORIGEN DESTINO: copia temporal junto al destino y mv
-# (nunca escribe a través de un enlace).
+# reemplazar_archivo ORIGEN DESTINO DUEÑO MODO: solo en una carpeta de root
+# sin escritura de grupo ni de otros; la copia temporal se prepara junto al
+# destino con su dueño y modo, y entra con rename (nunca a través de un enlace).
 reemplazar_archivo() {
-    local tmp
-    [[ -L "$2" ]] && { _resp_error "$2 es un enlace simbólico; no se reemplaza"; return 1; }
-    tmp="$(mktemp "$(dirname -- "$2")/.restaurando.XXXXXX")"
-    cp -- "$1" "$tmp"
-    mv -f -- "$tmp" "$2"
+    local origen="$1" destino="$2" dueno="$3" modo="$4" dir tmp
+    dir="$(dirname -- "$destino")"
+    if [[ -L "$destino" ]] || [[ -e "$destino" && ! -f "$destino" ]]; then
+        _resp_error "$destino es un enlace simbólico o no es un archivo regular; no se reemplaza"; return 1
+    fi
+    if ! respaldo_de_root "$dir"; then
+        _resp_error "$dir no es de root o tiene escritura de grupo u otros; no se escribe ahí"; return 1
+    fi
+    tmp="$(mktemp "$dir/.restaurando.XXXXXX")"
+    RESPALDO_TEMPORALES+=("$tmp")
+    cp -- "$origen" "$tmp"
+    chown -h "$dueno" "$tmp"
+    chmod "$modo" "$tmp"
+    mv -fT -- "$tmp" "$destino"
+}
+
+# copiar_sin_enlaces ORIGEN DESTINO: copia ORIGEN (en una carpeta de la cuenta
+# de servicio) a DESTINO (nuevo, 600) solo si es un archivo regular con un
+# solo enlace duro, comprobado sobre el descriptor abierto con O_NOFOLLOW: un
+# enlace simbólico o duro a un archivo de root no se copia. Si no existe, nada.
+copiar_sin_enlaces() {
+    "$PY" -I - "$1" "$2" <<'PYEOF'
+import os, shutil, stat, sys
+origen, destino = sys.argv[1], sys.argv[2]
+try:
+    fd = os.open(origen, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+except FileNotFoundError:
+    sys.exit(0)
+except OSError as e:
+    sys.exit(f'ERROR: no se pudo abrir {origen} sin seguir enlaces ({e.strerror})')
+with os.fdopen(fd, 'rb') as f:
+    st = os.fstat(f.fileno())
+    if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+        sys.exit(f'ERROR: {origen} no es un archivo regular propio (enlace duro u otro tipo)')
+    fd2 = os.open(destino, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    with os.fdopen(fd2, 'wb') as g:
+        shutil.copyfileobj(f, g)
+PYEOF
 }
 
 if (( RESTAURAR_ARCHIVOS )); then
     _resp_paso "Restaurar archivos"
     P="$X/prefijo"
     if [[ -f "$P/.env" ]]; then
-        reemplazar_archivo "$P/.env" "$ENV"
+        reemplazar_archivo "$P/.env" "$ENV" "root:$GRUPO" 640
         asegurar_env_prefijo "$PREFIJO" root "$GRUPO" "$PY"
         _resp_nota ".env (root:$GRUPO 640)"
     fi
     if [[ -f "$P/$RESPALDO_CONECTORES_REAL" ]]; then
-        mkdir -p -- "$PREFIJO/conectores"
-        reemplazar_archivo "$P/$RESPALDO_CONECTORES_REAL" "$PREFIJO/$RESPALDO_CONECTORES_REAL"
-        chown -h "$CUENTA:$GRUPO" "$PREFIJO/$RESPALDO_CONECTORES_REAL"
-        chmod 600 "$PREFIJO/$RESPALDO_CONECTORES_REAL"
+        mkdir -p -m 755 -- "$PREFIJO/conectores"
+        reemplazar_archivo "$P/$RESPALDO_CONECTORES_REAL" "$PREFIJO/$RESPALDO_CONECTORES_REAL" \
+            "$CUENTA:$GRUPO" 600
         _resp_nota "$RESPALDO_CONECTORES_REAL ($CUENTA 600)"
     fi
     for py in "$P"/conectores/*.py; do
         [[ -f "$py" ]] || continue
-        reemplazar_archivo "$py" "$PREFIJO/conectores/${py##*/}"
         # Código: de root y sin escritura de grupo ni otros (FNC-129, SEG-1).
-        chown -h 0:0 "$PREFIJO/conectores/${py##*/}"
-        chmod 644 "$PREFIJO/conectores/${py##*/}"
+        reemplazar_archivo "$py" "$PREFIJO/conectores/${py##*/}" 0:0 644
         _resp_nota "conectores/${py##*/}"
     done
     restaurados=()
@@ -427,15 +527,19 @@ if (( RESTAURAR_ARCHIVOS )); then
     for d in $DIRECTORIOS; do
         [[ " ${RESPALDO_DIRECTORIOS_DATOS[*]} " == *" $d "* && -d "$P/$d" ]] || continue
         [[ -L "$PREFIJO/$d" ]] && { _resp_error "$d es un enlace simbólico; no se reemplaza"; exit "$RESPALDO_ERR_FALLO"; }
+        # Carpeta nueva de root (700) en el prefijo, también de root: la cuenta
+        # no puede entrar hasta que todo dentro tenga ya su dueño.
         nuevo="$(mktemp -d "$PREFIJO/.restaurando-$d.XXXXXX")"
         RESPALDO_TEMPORALES+=("$nuevo")
         cp -a -- "$P/$d/." "$nuevo/"
         # La BD SQLite viva no va en instance/ del respaldo: se conserva la actual.
         if [[ "$d" == "${RESPALDO_SQLITE_RELATIVA%%/*}" ]]; then
             for f in "$PREFIJO/$RESPALDO_SQLITE_RELATIVA" "$PREFIJO/$RESPALDO_SQLITE_RELATIVA"-{wal,shm,journal}; do
-                [[ -f "$f" && ! -L "$f" ]] && cp -a -- "$f" "$nuevo/"
+                copiar_sin_enlaces "$f" "$nuevo/${f##*/}"
             done
         fi
+        find "$nuevo" -mindepth 1 -exec chown -h "$CUENTA:$GRUPO" {} +
+        chown -h "$CUENTA:$GRUPO" "$nuevo"
         chmod 755 "$nuevo"
         anterior=""
         if [[ -d "$PREFIJO/$d" ]]; then
@@ -448,7 +552,8 @@ if (( RESTAURAR_ARCHIVOS )); then
         restaurados+=("$d")
     done
     if (( ${#restaurados[@]} )); then
-        entregar_datos_a_servicio "$PREFIJO" "$LOGDIR" "$CUENTA" "$GRUPO" "${restaurados[@]}"
+        # Las carpetas ya entraron con su dueño; aquí solo los registros.
+        entregar_datos_a_servicio "$PREFIJO" "$LOGDIR" "$CUENTA" "$GRUPO"
         _resp_nota "datos: ${restaurados[*]} ($CUENTA)"
     fi
 fi
@@ -456,9 +561,7 @@ fi
 # --- 8. nginx y unidades (--con-sistema) -----------------------------------------
 # instalar_sistema ORIGEN DESTINO: root:root 644, sin escribir a través de un enlace.
 instalar_sistema() {
-    reemplazar_archivo "$1" "$2"
-    chown -h 0:0 "$2"
-    chmod 644 "$2"
+    reemplazar_archivo "$1" "$2" 0:0 644
 }
 if (( CON_SISTEMA )) && [[ -d "$X/sistema" ]]; then
     _resp_paso "Restaurar nginx y unidades systemd"

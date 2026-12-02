@@ -16,6 +16,8 @@ RESPALDO_PREFIJO="$(realpath "$(dirname "${BASH_SOURCE[0]}")/..")"
 
 # Carpeta base de los respaldos; el destino por omisión es BASE/<nombre>.
 RESPALDO_DESTINO_BASE="/var/backups"
+# Carpetas del sistema que no valen como --destino exacto (quedaría en 700).
+RESPALDO_DESTINOS_PROHIBIDOS=(/ /var "$RESPALDO_DESTINO_BASE" /etc /opt /home /root)
 # Días que se conservan los respaldos (0 = no borrar ninguno).
 RESPALDO_RETENER_DIAS_POR_DEFECTO=14
 # Algoritmo del cifrado simétrico de GPG (--cifrar).
@@ -120,10 +122,27 @@ respaldo_nombre() {
     printf '%s' "$nombre"
 }
 
+# respaldo_de_root RUTA: 0 si RUTA (archivo o carpeta, no enlace) es del
+# usuario que ejecuta (root) y no tiene escritura de grupo ni de otros.
+respaldo_de_root() {
+    local dueno modo
+    [[ -e "$1" && ! -L "$1" ]] || return 1
+    read -r dueno modo < <(stat -c '%u %a' -- "$1") || return 1
+    [[ "$dueno" == "$EUID" ]] && (( (8#$modo & 8#022) == 0 ))
+}
+
 # respaldo_preparar_destino DIR: lo crea 700 si falta; si existe debe ser una
-# carpeta real (no enlace) del usuario que ejecuta, y se deja en 700.
+# carpeta real (no enlace) del usuario que ejecuta, y se deja en 700. Nunca una
+# carpeta del sistema (RESPALDO_DESTINOS_PROHIBIDOS): solo se cambia la propia.
 respaldo_preparar_destino() {
-    local dir="$1"
+    local dir="$1" normal p
+    normal="$(realpath -m -- "$dir")" || return 1
+    for p in "${RESPALDO_DESTINOS_PROHIBIDOS[@]}"; do
+        if [[ "$normal" == "$p" ]]; then
+            _resp_error "el destino $normal es una carpeta del sistema; usar una carpeta propia (p. ej. $RESPALDO_DESTINO_BASE/<nombre>)"
+            return 1
+        fi
+    done
     if [[ -L "$dir" ]]; then
         _resp_error "el destino $dir es un enlace simbólico; debe ser una carpeta real"
         return 1

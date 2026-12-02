@@ -67,8 +67,17 @@ grep -q '^password=' "$f" || exit 8
 echo "CREATE TABLE t (x int);"
 echo "-- Dump completed on 2026-12-02"
 ''',
+    # --version: MySQL o MariaDB (MYSQL_VERSION_FALSA); `--no-defaults OPCIÓN
+    # --version` prueba si el cliente admite OPCIÓN (MYSQL_OPCIONES_FALSAS).
     'mysql': r'''#!/usr/bin/env bash
 echo "mysql $*" >> "$ARGS"
+version="${MYSQL_VERSION_FALSA:-mysql  Ver 8.0.46 for Linux on x86_64}"
+[[ "$*" == --version ]] && { echo "$version"; exit 0; }
+if [[ "$1" == --no-defaults && "$3" == --version ]]; then
+    [[ " ${MYSQL_OPCIONES_FALSAS---skip-system-command --sandbox} " == *" $2 "* ]] \
+        || { echo "mysql: [ERROR] unknown option '$2'." >&2; exit 2; }
+    echo "$version"; exit 0
+fi
 f="${1#--defaults-extra-file=}"
 [[ "$1" == --defaults-extra-file=* && "$(stat -c %a "$f")" == 600 ]] || exit 9
 if [[ " $* " == *" -e "* ]]; then printf 't1\tBASE TABLE\nv1\tVIEW\n'; exit 0; fi
@@ -133,6 +142,9 @@ def _filas(ruta):
 def e(tmp_path):
     pre = tmp_path / NOMBRE
     (pre / 'utils').mkdir(parents=True)
+    # El prefijo es de «root» (el usuario de la prueba) y sin escritura de grupo
+    # ni de otros, como deja install.sh el código (umask 002 la daría).
+    pre.chmod(0o755)
     (pre / 'deploy').mkdir()
     for n in UTILS:
         shutil.copy2(RAIZ / 'utils' / n, pre / 'utils' / n)
@@ -142,6 +154,7 @@ def e(tmp_path):
                               f"DB_PASS='{SECRETO}'\nAPI_PORT=5001\n")
     (pre / '.env').chmod(0o640)
     (pre / 'conectores').mkdir()
+    (pre / 'conectores').chmod(0o755)
     (pre / 'conectores' / 'conectores.yaml').write_text('zabbix: {credencial: {token: "x"}}\n')
     (pre / 'conectores' / 'conectores.yaml').chmod(0o600)
     (pre / 'conectores' / 'zabbix.py').write_text('def otorgar(ctx): pass\n')
@@ -161,6 +174,8 @@ def e(tmp_path):
     etc_sd, etc_ng = tmp_path / 'systemd', tmp_path / 'nginx'
     etc_sd.mkdir()
     etc_ng.mkdir()
+    etc_sd.chmod(0o755)
+    etc_ng.chmod(0o755)
     (etc_sd / f'{NOMBRE}-backend.service').write_text('[Service]\nUser=x\n')
     (etc_ng / f'{NOMBRE}.conf').write_text('server {}\n')
     uni, est = tmp_path / 'uni', tmp_path / 'est'
@@ -177,7 +192,8 @@ def e(tmp_path):
            'SYSTEMD_DIR': str(etc_sd), 'NGINX_CONF_DIR': str(etc_ng)}
     env.pop('VIRTUAL_ENV', None)
     return {'pre': pre, 'tmp': tmp_path, 'env': env, 'dest': tmp_path / 'respaldos',
-            'est': est, 'reg': tmp_path / 'reg.log', 'args': tmp_path / 'args.log'}
+            'est': est, 'reg': tmp_path / 'reg.log', 'args': tmp_path / 'args.log',
+            'bin': binf}
 
 
 def correr(e, script, *args, entrada=None, **extra):
@@ -342,6 +358,8 @@ def test_cifrado_con_frase_en_archivo_600(e):
     assert archivo.name.endswith('.tar.gz.gpg') and modo(archivo) == 0o600
     assert '--cipher-algo AES256' in _texto(e['args'])
     assert 'frase larga' not in _texto(e['args'])
+    # Fecha anterior: el previo (ahora también cifrado) puede caer en el mismo segundo.
+    archivo = archivo.rename(archivo.with_name(f'{NOMBRE}-respaldo-20260101T000000Z.tar.gz.gpg'))
     # Ida y vuelta cifrada.
     _bd(e['pre'] / 'instance' / 'nexus.db', [9])
     r = correr(e, 'restaurar.sh', str(archivo), '--si', '--destino', str(e['dest']),
@@ -422,9 +440,12 @@ def test_restaurar_rechaza_un_archivo_alterado(e):
     with tarfile.open(alterado, 'w:gz') as t:
         for n in ('MANIFIESTO', 'bd', 'prefijo', 'sistema'):
             t.add(x / n, arcname=n)
+    alterado.chmod(0o600)
     r = restaurar(e, alterado, '--si')
     assert r.returncode == 4, r.stderr
     assert 'SHA-256' in r.stderr
+    # Las sumas detectan daño, no alteración: el mensaje no promete más.
+    assert 'alterado' not in r.stderr and 'dañado' in r.stderr
     assert 'systemctl stop' not in _texto(e['reg'])
     assert len(respaldos(e)) == 2     # no hubo respaldo previo
 
@@ -439,6 +460,7 @@ def test_restaurar_rechaza_un_archivo_de_mas_o_un_enlace(e):
     with tarfile.open(de_mas, 'w:gz') as t:
         for n in ('MANIFIESTO', 'bd', 'prefijo'):
             t.add(x / n, arcname=n)
+    de_mas.chmod(0o600)
     assert restaurar(e, de_mas, '--si').returncode == 4
     (x / 'prefijo' / 'intruso.txt').unlink()
     (x / 'prefijo' / 'enlace').symlink_to('/etc/passwd')
@@ -446,6 +468,7 @@ def test_restaurar_rechaza_un_archivo_de_mas_o_un_enlace(e):
     with tarfile.open(con_enlace, 'w:gz') as t:
         for n in ('MANIFIESTO', 'bd', 'prefijo'):
             t.add(x / n, arcname=n)
+    con_enlace.chmod(0o600)
     r = restaurar(e, con_enlace, '--si')
     assert r.returncode == 4 and 'no admitido' in r.stderr
 
@@ -495,6 +518,149 @@ def test_restaurar_falla_el_previo_y_rearranca_sin_tocar_nada(e):
     assert _filas(e['pre'] / 'instance' / 'nexus.db') == [7]
     assert 'No se restauró nada' in r.stderr
     assert len(list(e['est'].iterdir())) == 3
+
+
+# --- Auditoría de seguridad (FNC-230) ---------------------------------------------
+
+ATACANTE = r'''#!/usr/bin/env bash
+echo "NOMBRE $*" >> "$REG"
+destino="${!#}"
+case "$destino" in
+    INSTANCIA/*)
+        if [[ -L "$destino" || ! -d "$destino" ]]; then
+            rm -f -- "$destino"; ln -s VICTIMA "$destino"
+        fi ;;
+esac
+exec REAL "$@"
+'''
+
+
+def _atacante(e, victima):
+    """cp y chmod falsos que, antes de actuar, cambian su destino dentro de
+    instance/ (carpeta de la cuenta de servicio) por un enlace a VICTIMA: la
+    carrera que podría ganar un proceso de la cuenta mientras root restaura."""
+    for nombre in ('cp', 'chmod'):
+        texto = (ATACANTE.replace('NOMBRE', nombre)
+                 .replace('INSTANCIA', str(e['pre'] / 'instance'))
+                 .replace('VICTIMA', str(victima))
+                 .replace('REAL', shutil.which(nombre)))
+        _ejecutable(e['bin'] / nombre, texto)
+
+
+def test_restaurar_sqlite_no_escribe_ni_cambia_dueno_a_traves_de_un_enlace(e):
+    archivo = _respaldo(e)
+    victima = e['tmp'] / 'shadow'
+    victima.write_text('contenido de root\n')
+    victima.chmod(0o640)
+    _atacante(e, victima)
+    _bd(e['pre'] / 'instance' / 'nexus.db', [7])
+    r = restaurar(e, archivo, '--si')
+    assert victima.read_text() == 'contenido de root\n'
+    assert modo(victima) == 0o640
+    # Ningún cp, chmod ni chown de root apunta a algo dentro de instance/.
+    instancia = f"{e['pre']}/instance/"
+    for linea in _texto(e['reg']).splitlines():
+        if linea.split(' ', 1)[0] in ('cp', 'chmod', 'chown'):
+            assert instancia not in linea, linea
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _filas(e['pre'] / 'instance' / 'nexus.db') == [1, 2]
+    assert not (e['pre'] / 'instance' / 'nexus.db').is_symlink()
+
+
+def test_restaurar_rechaza_un_enlace_que_apunta_fuera(e):
+    archivo = _respaldo(e)
+    x = e['tmp'] / 'x'
+    with tarfile.open(archivo) as t:
+        t.extractall(x)
+    (x / 'prefijo' / '.env').unlink()
+    m = tarfile.TarInfo('prefijo/.env')
+    m.type = tarfile.SYMTYPE
+    m.linkname = '../../../../etc/hostname'
+    malo = e['dest'] / 'enlace-env.tar.gz'
+    with tarfile.open(malo, 'w:gz') as t:
+        for n in ('MANIFIESTO', 'bd', 'prefijo'):
+            t.add(x / n, arcname=n)
+        t.addfile(m)
+    malo.chmod(0o600)
+    antes = (e['pre'] / '.env').read_text()
+    r = restaurar(e, malo, '--si')
+    assert r.returncode == 4 and 'no admitido' in r.stderr
+    assert (e['pre'] / '.env').read_text() == antes
+    assert not (e['pre'] / '.env').is_symlink()
+    assert 'systemctl stop' not in _texto(e['reg'])
+
+
+def test_restaurar_rechaza_un_archivo_con_escritura_ajena_salvo_opcion(e):
+    archivo = _respaldo(e)
+    archivo.chmod(0o664)
+    r = restaurar(e, archivo, '--si')
+    assert r.returncode == 3 and '--permitir-archivo-ajeno' in r.stderr
+    assert 'systemctl stop' not in _texto(e['reg'])
+    archivo.chmod(0o600)
+    e['dest'].chmod(0o777)
+    r = restaurar(e, archivo, '--si')
+    assert r.returncode == 3, r.stderr
+    e['dest'].chmod(0o700)
+    archivo.chmod(0o664)
+    r = restaurar(e, archivo, '--si', '--permitir-archivo-ajeno')
+    assert r.returncode == 0, r.stderr
+    assert 'AVISO' in r.stdout + r.stderr
+
+
+def test_restaurar_mysql_sin_comandos_del_sistema(e):
+    texto = (e['pre'] / '.env').read_text().replace('DB_ENGINE=sqlite', 'DB_ENGINE=mysql')
+    (e['pre'] / '.env').write_text(texto + 'DB_USER=app\nDB_NAME=portal_bd\n')
+    archivo = _respaldo(e)
+
+    def carga():
+        lineas = [l for l in _texto(e['args']).splitlines()
+                  if l.startswith('mysql --defaults-extra-file') and ' -e ' not in l]
+        return lineas[-1] if lineas else ''
+
+    def sin_previos():
+        # Dos restauraciones seguidas: el previo de la segunda puede caer en el
+        # mismo segundo que el de la primera.
+        for p in respaldos(e):
+            if p != archivo:
+                p.unlink()
+
+    r = restaurar(e, archivo, '--si', '--solo-bd')
+    assert r.returncode == 0, r.stderr
+    assert '--skip-system-command' in carga()
+    sin_previos()
+    r = restaurar(e, archivo, '--si', '--solo-bd',
+                  MYSQL_VERSION_FALSA='mysql from 11.4.2-MariaDB, client 15.2')
+    assert r.returncode == 0, r.stderr
+    assert '--sandbox' in carga()
+    # Un cliente que no admite la opción: requisito; no se detiene ni carga nada.
+    (e['tmp'] / 'carga.sql').unlink()
+    e['reg'].unlink(missing_ok=True)
+    r = restaurar(e, archivo, '--si', '--solo-bd', MYSQL_OPCIONES_FALSAS='')
+    assert r.returncode == 3
+    assert 'skip-system-command' in r.stderr
+    assert not (e['tmp'] / 'carga.sql').exists()
+    assert 'systemctl stop' not in _texto(e['reg'])
+
+
+@pytest.mark.parametrize('destino', ['/', '/var', '/var/backups/', '/etc', '/opt', '/home', '/root'])
+def test_destino_de_sistema_se_rechaza(e, destino):
+    r = correr(e, 'respaldar.sh', '--sin-servicios', '--destino', destino)
+    assert r.returncode == 3 and 'carpeta del sistema' in r.stderr
+
+
+def test_restaurar_con_frase_cifra_el_previo_y_la_vuelta_atras_lleva_las_opciones(e):
+    archivo = _respaldo(e)
+    frase = e['tmp'] / 'frase'
+    frase.write_text('frase larga de prueba\n')
+    frase.chmod(0o600)
+    # Sin alembic falla a mitad (fase «restaurando»): hay que volver atrás.
+    (e['pre'] / 'venv' / 'bin' / 'alembic').unlink()
+    r = restaurar(e, archivo, '--si', '--con-sistema', '--frase-archivo', str(frase))
+    assert r.returncode == 1
+    previos = [p for p in e['dest'].iterdir() if PATRON.match(p.name) and p != archivo]
+    assert len(previos) == 1 and previos[0].name.endswith('.tar.gz.gpg'), previos
+    assert '--con-sistema' in r.stderr and f'--frase-archivo {frase}' in r.stderr
+    assert str(previos[0]) in r.stderr
 
 
 # --- Scripts -----------------------------------------------------------------
