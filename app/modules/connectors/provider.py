@@ -1,9 +1,12 @@
 """Proveedor `conector` del ejecutor de aprovisionamiento (FNC-050 sobre FNC-049).
 
 Por cada operación:
-1. Plataforma con configuración de conector activa de un tipo registrado
-   (FNC-196: el conector es un paso adicional a los grupos); si no, error
-   permanente `conector_no_disponible`.
+1. Conector de la plataforma (FNC-196: es un paso adicional a los grupos):
+   primero el de `conectores/conectores.yaml` si la plataforma está en él
+   (clave = `identificador(nombre)`, FNC-224; inactivo →
+   `conector_no_disponible`, con problemas → `conector_mal_configurado`); si
+   no está, la configuración de la base de datos activa de un tipo registrado;
+   si no hay ninguna, error permanente `conector_no_disponible`.
 2. Host en `CONNECTOR_ALLOWED_HOSTS` (se revalida en cada ejecución,
    SEC-CON-07); si no, permanente `host_no_autorizado`.
 3. Cuenta: correo de la cuenta del portal (dato del servidor, SEC-CON-03).
@@ -43,6 +46,9 @@ from app.modules.connectors.credenciales import (CredencialNoEncontrada,
                                                  referencia_valida,
                                                  referencias_en_conflicto)
 from app.modules.connectors.registry import obtener_tipo
+from app.modules.connectors.scripts_catalogo import entrada_en_codigo
+from app.modules.connectors.scripts_conector import (configuracion_de_entrada,
+                                                     tipo_de_entrada)
 from app.modules.connectors.usuario_directorio import resolver_uid
 from app.modules.core.models import Platform
 from app.modules.platforms.tipos import CAMPOS_DN
@@ -50,6 +56,7 @@ from app.modules.provisioning.providers import (Provisioner,
                                                 ResultadoProveedor, permanente,
                                                 transitorio)
 from app.modules.provisioning.saneo import (LARGO_MINIMO_SECRETO,
+                                            MOTIVO_CONECTOR_MAL_CONFIGURADO,
                                             MOTIVO_CONECTOR_NO_DISPONIBLE,
                                             MOTIVO_CREDENCIAL_NO_ENCONTRADA,
                                             MOTIVO_DATOS_INCOMPLETOS,
@@ -98,11 +105,29 @@ class ProveedorConector(Provisioner):
                       if operacion.plataforma_id else None)
         if plataforma is None or operacion.nivel not in CAMPOS_DN:
             raise _Fallo(permanente(MOTIVO_DATOS_INCOMPLETOS))
+        entrada = entrada_en_codigo(plataforma)
+        if entrada is not None:  # FNC-224: el conector del YAML manda
+            return self._en_codigo(entrada, plataforma)
         configuracion = configuracion_de(plataforma.id)
         tipo = obtener_tipo(configuracion.type) if configuracion else None
         if configuracion is None or not configuracion.active or tipo is None:
             raise _Fallo(permanente(MOTIVO_CONECTOR_NO_DISPONIBLE))
         return configuracion, tipo
+
+    @staticmethod
+    def _en_codigo(entrada, plataforma):
+        """Configuración y tipo de la entrada de `conectores.yaml`; si está
+        inactiva no hay conector, y si tiene problemas el trabajo falla con un
+        motivo claro (el detalle está en el log y en `flask conectores
+        validar`)."""
+        if not entrada.activo:
+            raise _Fallo(permanente(MOTIVO_CONECTOR_NO_DISPONIBLE))
+        if not entrada.lista:
+            logger.warning('Conector en código de la plataforma %s mal '
+                           'configurado.', plataforma.id)
+            raise _Fallo(permanente(MOTIVO_CONECTOR_MAL_CONFIGURADO))
+        return (configuracion_de_entrada(entrada, plataforma.id),
+                tipo_de_entrada(entrada))
 
     def _destino(self, configuracion):
         cfg = cargar_configuracion()

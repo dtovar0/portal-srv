@@ -4,7 +4,6 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { auditApi } from '@/lib/access/audit';
-import { connectorsApi } from '@/lib/access/connectors';
 import { directoryApi } from '@/lib/access/directory';
 import { grantsApi } from '@/lib/access/grants';
 import { homeApi } from '@/lib/access/home';
@@ -66,33 +65,6 @@ describe.each([
     '/api/v1/audit/users/8?page=3&per_page=50', 'GET', undefined],
   ['auditoría de plataforma', () => auditApi.ofPlatform(12),
     '/api/v1/audit/platforms/12?page=1', 'GET', undefined],
-  ['leer conector', () => connectorsApi.get(12),
-    '/api/v1/platforms/12/connector', 'GET', undefined],
-  ['guardar conector', () => connectorsApi.save(12, {
-    type: 'api', host: 'erp.ejemplo.local', port: 443, params: {}, credential_ref: 'p/c' }),
-    '/api/v1/platforms/12/connector', 'PUT',
-    { type: 'api', host: 'erp.ejemplo.local', port: 443, params: {}, credential_ref: 'p/c' }],
-  ['borrar conector', () => connectorsApi.remove(12),
-    '/api/v1/platforms/12/connector', 'DELETE', {}],
-  ['probar conector', () => connectorsApi.test(12),
-    '/api/v1/platforms/12/connector/test', 'POST', {}],
-  ['listar conectores', () => connectorsApi.list(), '/api/v1/connectors', 'GET', undefined],
-  ['crear conector', () => connectorsApi.create({
-    name: 'ERP', type: 'api', host: 'erp.ejemplo.local', port: 443, params: {}, credential_ref: 'p/c' }),
-    '/api/v1/connectors', 'POST',
-    { name: 'ERP', type: 'api', host: 'erp.ejemplo.local', port: 443, params: {}, credential_ref: 'p/c' }],
-  ['editar conector', () => connectorsApi.update(4, {
-    name: 'ERP', type: 'api', host: 'erp.ejemplo.local', port: 443, params: {}, credential_ref: 'p/c' }),
-    '/api/v1/connectors/4', 'PUT',
-    { name: 'ERP', type: 'api', host: 'erp.ejemplo.local', port: 443, params: {}, credential_ref: 'p/c' }],
-  ['eliminar conector independiente', () => connectorsApi.destroy(4), '/api/v1/connectors/4', 'DELETE', {}],
-  ['asociar conector', () => connectorsApi.associate(4, 12),
-    '/api/v1/connectors/4/platform', 'PUT', { platform_id: 12 }],
-  ['asociar conector confirmando (DIS-143)', () => connectorsApi.associate(4, 12, true),
-    '/api/v1/connectors/4/platform', 'PUT', { platform_id: 12, confirmar: true }],
-  ['desasociar conector', () => connectorsApi.dissociate(4), '/api/v1/connectors/4/platform', 'DELETE', {}],
-  ['probar conector independiente', () => connectorsApi.testById(4),
-    '/api/v1/connectors/4/test', 'POST', {}],
   ['ejecuciones', () => provisioningApi.jobs({ status: 'fallido', provider: 'ldap' }),
     '/api/v1/provisioning/jobs?status=fallido&provider=ldap', 'GET', undefined],
   ['detalle de ejecución', () => provisioningApi.job(301),

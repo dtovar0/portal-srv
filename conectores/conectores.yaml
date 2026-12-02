@@ -1,0 +1,45 @@
+# Conectores en código (FNC-224).
+#
+# Cada entrada declara cómo da y quita accesos una plataforma que no usa
+# solo su grupo del directorio. El script de cada una es un módulo Python de
+# esta carpeta (`conectores/<script>.py`); ver `conectores/README.md`.
+# Valida los cambios con:  flask conectores validar
+# y prueba contra el destino real con:
+#   flask conectores probar <clave> --correo <correo>
+#
+# Cómo se escribe una entrada
+#   <clave>:      Clave de la plataforma: la misma de su grupo del directorio
+#                 (`app-<clave>-<nivel>`). Es el nombre de la plataforma en
+#                 minúsculas, sin acentos y con "-" entre palabras:
+#                 "Contabilidad General" -> contabilidad-general.
+#     script:     Nombre del módulo de esta carpeta (sin ".py"; sin puntos ni
+#                 "/"). Obligatorio.
+#     destino:    Nombre de host del servicio (nunca una IP ni una URL). Debe
+#                 estar en CONNECTOR_ALLOWED_HOSTS. Obligatorio.
+#     credencial: Referencia del ítem en el gestor de secretos (p. ej.
+#                 pokemon/zabbix-api), NUNCA el secreto. Obligatoria.
+#     activo:     true para usarlo; false (por omisión) lo desactiva. Una
+#                 entrada inactiva solo se valida en su estructura.
+#     params:     Opciones propias del script, sin secretos; las valida el
+#                 script (`validar_params`).
+#
+# Reglas
+#   - Una clave desconocida o repetida es un error.
+#   - Si la plataforma está aquí, manda este conector (activo o no); solo si no
+#     está se usa el conector configurado en la base de datos.
+#   - Un error en una entrada no detiene el portal: se registra en el log y esa
+#     plataforma queda sin conector (el trabajo falla con
+#     `conector_mal_configurado`).
+#   - Sin hosts reales, IP ni secretos en este archivo.
+
+# Ejemplo: usuarios de Zabbix 7.2 (el inicio de sesión es por LDAP). Cambia el
+# destino, los ids de rol y de grupo por los de tu Zabbix y pon `activo: true`.
+zabbix:
+  script: zabbix
+  destino: zabbix.ejemplo.local
+  credencial: pokemon/zabbix-api
+  activo: false
+  params:
+    por_nivel:
+      usuario: {rol: "1", grupo: "0"}   # roleid y usrgrpid de Zabbix
+      admin: {rol: "2", grupo: "0"}

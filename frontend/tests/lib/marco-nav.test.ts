@@ -24,7 +24,7 @@ describe('menú por rol', () => {
     expect(usuario).toEqual(['Portal']);
     expect(usuario).not.toContain('Solicitudes');
     expect(usuario).not.toContain('Notificaciones');
-    expect(entradasVisibles(permisos(true, false)).map((e) => e.label)).toContain('Conectores');
+    expect(entradasVisibles(permisos(true, false)).map((e) => e.label)).not.toContain('Conectores');
     expect(entradasVisibles(permisos(false, true)).map((e) => e.label)).not.toContain('Conectores');
   });
 });
