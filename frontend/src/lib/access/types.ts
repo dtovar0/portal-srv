@@ -169,50 +169,7 @@ export interface AuditParams extends PageParams {
   q?: string;
 }
 
-// --- Conectores y ejecuciones (conectores-y-ejecuciones.md) ---
-
-export type ConnectorType = 'api' | 'ssh' | 'bd';
-
-export interface Connector {
-  platform_id: number;
-  type: ConnectorType;
-  host: string;
-  port: number;
-  params: Record<string, unknown>;
-  /** Referencia del ítem en Vaultwarden; nunca el valor. */
-  credential_ref: string;
-  credential_status: 'ok' | 'no_encontrada' | 'sin_verificar';
-  active: boolean;
-  updated_at: string;
-}
-
-export interface ConnectorInput {
-  type: ConnectorType;
-  host: string;
-  port: number;
-  params: Record<string, unknown>;
-  credential_ref: string;
-  active?: boolean;
-}
-
-/** Conector independiente (contrato 1.6, `ConnectorV2`): sin plataforma hasta que se asocia. */
-export interface ConnectorItem extends Omit<Connector, 'platform_id'> {
-  id: number;
-  name: string;
-  platform_id: number | null;
-  platform: { id: number; name: string; area_id: number | null; area: string | null } | null;
-}
-
-/** Cuerpo de `POST` y `PUT /connectors[/<id>]`: los campos de siempre más `name`. */
-export interface ConnectorItemInput extends ConnectorInput {
-  name: string;
-}
-
-export interface ConnectorTestResult {
-  status: 'success';
-  result: 'ok' | 'error';
-  message: string;
-}
+// --- Ejecuciones (conectores-y-ejecuciones.md) ---
 
 /** `cancelado`: otorgar en espera que dejó sin efecto una revocación posterior (FNC-049); final. */
 export type JobStatus =

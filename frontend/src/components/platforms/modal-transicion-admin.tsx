@@ -88,7 +88,7 @@ export function ModalTransicionAdmin({
           Estás por salir del <strong>Portal de Usuario</strong> para volver a la consola del <strong>Panel de Administración</strong>.
         </p>
         <p className="text-xs sm:text-sm text-texto-secundario leading-relaxed">
-          En esta consola podrás gestionar plataformas de TI, áreas, auditorías, conectores y usuarios.
+          En esta consola podrás gestionar plataformas de TI, áreas, auditorías y usuarios.
         </p>
 
         <div>

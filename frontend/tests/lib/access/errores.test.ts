@@ -7,7 +7,7 @@ import { ApiError, apiRequest } from '@/lib/api';
 import { grantsApi } from '@/lib/access/grants';
 import { requestsApi } from '@/lib/access/requests';
 import { usersApi } from '@/lib/access/users';
-import { connectorsApi } from '@/lib/access/connectors';
+import { provisioningApi } from '@/lib/access/provisioning';
 
 const fetchSimulado = vi.fn<typeof fetch>();
 
@@ -71,9 +71,7 @@ describe('errores del contrato', () => {
       fields: { host: 'Usa un nombre de host autorizado.', params: { base_path: 'Obligatorio.' } },
     }));
 
-    const e = await error(connectorsApi.save(12, {
-      type: 'api', host: 'x', port: 443, params: {}, credential_ref: 'ref',
-    }));
+    const e = await error(provisioningApi.retry(301));
 
     expect(e.code).toBe('validacion');
     expect(e.fields).toEqual({

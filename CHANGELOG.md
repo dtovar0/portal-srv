@@ -6,6 +6,7 @@
 ## [Sin publicar]
 
 ### Cambiado
+- Conectores en código: los conectores se declaran en `conectores/conectores.yaml` (esquema cerrado, clave = la de la plataforma en su grupo LDAP) y se implementan como módulos Python de `conectores/` (`otorgar`, `revocar`, `consultar`, `validar_params`) con un `ctx` y un cliente HTTPS atado al destino; si la plataforma está en el YAML manda ese conector y, si no, el de la base de datos. `flask conectores validar` y `flask conectores probar <clave> --correo <correo>`; un error de configuración no detiene el portal (motivo `conector_mal_configurado`); `CONNECTOR_SCRIPTS_FILE`; dependencia `PyYAML==6.0.3`; `conectores/zabbix.py` para Zabbix 7.2; contrato `conectores-y-ejecuciones` 1.9 (FNC-224, 2026-12-01).
 - Web: el formulario del conector `api` edita `por_nivel`, hasta 3 pasos por operación con `evaluar`, `capturar` y `si_falta_captura`, y guarda sin perder ningún campo del esquema 1.8; lista las marcas disponibles y trae la plantilla «Zabbix (JSON-RPC)» (DIS-167, 2026-12-01).
 - Conectores: el tipo `api` es genérico para APIs tipo JSON-RPC: `por_nivel` con las marcas `{nivel.campo}`, la marca `{usuario}` (uid de LDAP de la cuenta, resuelto al ejecutar solo si se usa; sin uid, error permanente y nunca el correo), `evaluar` la respuesta JSON (`error`, `error_sin_cambios`, `ausente_si_vacio`) y pasos encadenados (≤ 3) con `capturar` y `{capturado.nombre}`; respuesta leída hasta 64 KiB y nunca guardada; motivo `respuesta_no_valida`. Permite crear y borrar usuarios en Zabbix 7.2 solo con `params` (ejemplo en el contrato). Los conectores `api` existentes no cambian; contrato `conectores-y-ejecuciones` 1.8; no cubre el cambio de nivel (FNC-198) (FNC-222, 2026-12-01).
 - Web: Gestión > Usuarios tiene la columna «Plataformas» (hasta 4 chips, o 3 y «+N»); al hacer clic abre un modal con la tabla plataforma → nivel; `ChipPlataforma` compartido (DIS-168, 2026-12-01).
@@ -61,6 +62,7 @@
 - Plataformas y áreas: al pasar a Inactivo, el worker mueve sus grupos LDAP a la OU `LDAP_GROUPS_INACTIVE_BASE_DN` y los regresa al reactivar (vacía = sin cambios); la API de plataformas expone `groups_location` y `groups_move_status`; migración 0018; guía `docs/operacion/GRUPOS-INACTIVOS.md` (FNC-163, 2026-11-19).
 
 ### Eliminado
+- Web: se retira la pantalla `/admin/connectors` y la entrada «Conectores» del menú; los conectores se configuran en el código (`conectores/conectores.yaml`). Se quitan sus componentes, el cliente `connectorsApi` y, en Plataformas, el botón «Configurar conectores»; una URL vieja da el 404 estándar. La API y la tabla se conservan, sin uso desde la web; la bitácora `/admin/jobs` no cambia (DIS-169).
 - Usuarios: se retira «Reenviar credenciales» (el botón y `POST /users/<id>/credentials`, que ahora responde `410`); la contraseña se cambia desde «Editar usuario» (FNC-161, 2026-11-19).
 
 ### Cambiado

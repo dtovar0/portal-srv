@@ -11,7 +11,6 @@
  */
 import { ESTADOS as ESTADOS_ACCESO } from '@/components/access/access-status-badge';
 import { ESTADOS_SOLICITUD } from '@/components/access/request-status-badge';
-import { ESTADOS_CREDENCIAL } from '@/components/connectors/connector-catalog';
 import { ESTADOS_EJECUCION, RESULTADOS_INTENTO } from '@/components/connectors/job-catalog';
 import { ESTADOS_DIRECTORIO } from '@/components/settings/directory-catalog';
 import { MIN_NO_TEXTO, MIN_TEXTO } from '../utils/wcag';
@@ -154,14 +153,12 @@ export const PARES: ParContraste[] = [
   // DIS-009: la marca ✓ de la casilla marcada era `white`; ahora `--color-on-primary` sobre `--color-primary` (no textual, 3:1).
   { id: 'checkbox-marca/relleno', texto: '--color-on-primary', fondo: '--color-primary', minimo: MIN_NO_TEXTO },
   // DIS-022: conectores y ejecuciones. Insignias de estado de ejecución y de intento (en `Card` y en
-  // `.nx-modal-glass`) y de la credencial, sobre `--color-panel-fill`. El resto (filas, avisos
+  // `.nx-modal-glass`) sobre `--color-panel-fill`. El resto (filas, avisos
   // `success-text`/`error-text` en `Card`, pistas, botones y anillos de foco) reutiliza pares ya medidos.
   ...Object.entries(ESTADOS_EJECUCION).map(([estado, { tono }]) =>
     texto(`badge-ejecucion-${estado}`, `--badge-${tono}-text`, `--badge-${tono}-bg`, '--color-panel-fill')),
   ...Object.entries(RESULTADOS_INTENTO).map(([resultado, { tono }]) =>
     texto(`badge-intento-${resultado}`, `--badge-${tono}-text`, `--badge-${tono}-bg`, '--color-panel-fill')),
-  ...Object.entries(ESTADOS_CREDENCIAL).map(([estado, { tono }]) =>
-    texto(`badge-credencial-${estado}`, `--badge-${tono}-text`, `--badge-${tono}-bg`, '--color-panel-fill')),
   // DIS-023: pestaña Directorio de Ajustes. Aviso de origen (`text-body-text` sobre `bg-primary/10`)
   // fuera de `Card`, sobre el fondo de página; insignia de estado del directorio sobre `Card`. Valores,
   // origen (`text-label`), avisos `success-text`/`error-text` en `Card`, pista, botón secundario y
