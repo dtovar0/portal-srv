@@ -3,6 +3,7 @@
 # Cada entrada declara cómo da y quita accesos una plataforma que no usa
 # solo su grupo del directorio. El script de cada una es un módulo Python de
 # esta carpeta (`conectores/<script>.py`); ver `conectores/README.md`.
+# Para crear uno nuevo, sigue `conectores/GUIA.md`.
 # Valida los cambios con:  flask conectores validar
 # y prueba contra el destino real con:
 #   flask conectores probar <clave> --correo <correo>
@@ -32,14 +33,17 @@
 #     `conector_mal_configurado`).
 #   - Sin hosts reales, IP ni secretos en este archivo.
 
-# Ejemplo: usuarios de Zabbix 7.2 (el inicio de sesión es por LDAP). Cambia el
-# destino, los ids de rol y de grupo por los de tu Zabbix y pon `activo: true`.
+# Ejemplo: usuarios de Zabbix 7.2 (el inicio de sesión es por LDAP). Los
+# permisos NO se ponen aquí: los da el grupo del directorio que ya maneja el
+# portal (app-zabbix-users / app-zabbix-admins) y el mapeo de grupos LDAP
+# (User group mapping) definido en Zabbix; el script crea al usuario y le pide
+# a Zabbix que lo aprovisione. Cambia el destino por tu Zabbix y pon
+# `activo: true`.
 zabbix:
   script: zabbix
   destino: zabbix.ejemplo.local
   credencial: pokemon/zabbix-api
   activo: false
   params:
-    por_nivel:
-      usuario: {rol: "1", grupo: "0"}   # roleid y usrgrpid de Zabbix
-      admin: {rol: "2", grupo: "0"}
+    directorio: "1"     # userdirectoryid del LDAP en Zabbix (obligatorio)
+    # grupo_base: "7"   # opcional: solo si tu Zabbix exige un grupo al crear

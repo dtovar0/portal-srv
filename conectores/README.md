@@ -1,5 +1,7 @@
 # Conectores en código
 
+> **¿Vas a crear un conector?** Sigue la guía paso a paso: [GUIA.md](GUIA.md). Este archivo es la referencia de la interfaz.
+
 Cada plataforma que, además de su grupo del directorio, necesita un alta o una baja en otro sistema declara su conector en `conectores.yaml` y lo implementa como un **módulo Python** de esta carpeta. No se aceptan scripts de shell ni procesos externos.
 
 ## Archivos
@@ -9,6 +11,7 @@ Cada plataforma que, además de su grupo del directorio, necesita un alta o una 
 | `conectores.yaml` | Una entrada por plataforma (esquema cerrado; instrucciones en sus comentarios) |
 | `<script>.py` | Módulo con `otorgar`, `revocar`, `consultar` y, opcional, `validar_params` |
 | `zabbix.py` | Ejemplo: usuarios de Zabbix 7.2 por JSON-RPC |
+| `GUIA.md` | Cómo crear un conector nuevo: pasos, plantillas de script y de pruebas, lista de revisión |
 
 Ruta del YAML: `CONNECTOR_SCRIPTS_FILE` (por omisión `conectores/conectores.yaml`). Los scripts siempre salen de esta carpeta.
 
@@ -70,3 +73,6 @@ Un error de configuración no detiene el portal: se registra en el log y esa pla
 
 ## Validar la clave (FNC-226)
 - `flask conectores validar` marca como **problema** una entrada `activo: true` cuya clave no coincide con ninguna plataforma (clave mal escrita o plataforma renombrada); si la entrada está inactiva, solo avisa.
+
+## Zabbix (FNC-227)
+- Los permisos no se configuran en el YAML: el script crea al usuario y llama a `user.provision`; Zabbix asigna rol y grupos por su mapeo de `app-zabbix-users`/`app-zabbix-admins`.

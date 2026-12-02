@@ -12,8 +12,8 @@ SECRETO = 'Token-Ficticio-De-Prueba'
 RAIZ = Path(__file__).resolve().parents[2]
 SCRIPT_ZABBIX = RAIZ / 'conectores' / 'zabbix.py'
 
-POR_NIVEL = {'usuario': {'rol': '1', 'grupo': '7'},
-             'admin': {'rol': '3', 'grupo': '9'}}
+# FNC-227: los permisos los da el mapeo LDAP de Zabbix; solo el directorio.
+PARAMS_ZABBIX = {'directorio': '1'}
 
 SCRIPT_MINIMO = '''
 from app.modules.provisioning.providers import ResultadoProveedor
@@ -42,9 +42,7 @@ def yaml_zabbix(clave='zabbix', destino=HOST, credencial=REFERENCIA,
   credencial: {credencial}
   activo: {activo}
   params:
-    por_nivel:
-      usuario: {{rol: "1", grupo: "7"}}
-      admin: {{rol: "3", grupo: "9"}}
+    directorio: "1"
 {extra}'''
 
 

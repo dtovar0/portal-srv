@@ -1,59 +1,70 @@
-"""Conector de Zabbix 7.2 por JSON-RPC (FNC-224; antes, `params` del tipo `api`
-de FNC-222).
+"""Conector de Zabbix 7.2 por JSON-RPC (FNC-224; FNC-227: permisos por LDAP).
 
-Crea y borra usuarios de Zabbix. El inicio de sesión es por LDAP, así que el
-usuario se crea sin contraseña, con el uid de LDAP de la cuenta como
-`username`.
+Crea y borra usuarios de Zabbix. Los permisos NO se configuran aquí: los da el
+grupo del directorio que ya maneja el portal (`app-<clave>-users` /
+`app-<clave>-admins`) y el mapeo de grupos LDAP (*User group mapping*) que el
+dueño definió en Zabbix. Tras crear al usuario se le pide a Zabbix que lo
+aprovisione (`user.provision`), y Zabbix le asigna el rol y los grupos según
+su grupo del directorio. El portal mueve el grupo antes de llamar al conector
+(FNC-196), así que el mapeo ya ve el grupo correcto.
 
-`params` (lo valida `validar_params`; sin otras claves):
+El inicio de sesión es por LDAP: el usuario se crea sin contraseña, con el uid
+de LDAP de la cuenta como `username`, ligado al *user directory* de Zabbix.
 
-    por_nivel:
-      usuario: {rol: "1", grupo: "7"}   # roleid y usrgrpid de Zabbix
-      admin:   {rol: "3", grupo: "9"}
+`params` (los valida `validar_params`; sin otras claves):
+
+    directorio: "1"    # obligatorio: userdirectoryid del LDAP en Zabbix
+                       # (Users → Authentication → LDAP)
+    grupo_base: "7"    # opcional: usrgrpid inicial, solo si tu Zabbix exige
+                       # un grupo al crear; el aprovisionamiento lo reemplaza
 
 La autenticación es `Authorization: Bearer` con la credencial del YAML (token
-de API). «already exists» cuenta como `sin_cambios` solo si el usuario
-existente ya tiene el rol y el grupo del nivel (no se adopta una cuenta ajena
-con otro rol, que luego se borraría al revocar); si no, error permanente. No
-cubre el cambio de nivel (FNC-198). Un error JSON-RPC llega con HTTP 200 y la clave `error`: es un error
-de la operación. El mensaje y los datos del error son del tercero y nunca se
-guardan; solo su código.
+de API de un Super admin: `user.create`, `user.provision` y `user.delete` lo
+exigen).
+
+«already exists» (solo en `user.create`): si el usuario existente está ligado
+al mismo directorio de `params.directorio` se vuelve a aprovisionar y cuenta
+como `sin_cambios`; una cuenta local o de otro directorio no se adopta (luego
+se borraría al revocar): error permanente. El cambio de nivel lo resuelve el mapeo de Zabbix al
+re-aprovisionar (FNC-198 sigue fuera de alcance). Un error JSON-RPC llega con
+HTTP 200 y la clave `error`: es un error de la operación; su mensaje y datos
+son del tercero y nunca se guardan, solo su código.
 """
 import re
 
 from app.modules.provisioning.providers import (ResultadoProveedor,
                                                 permanente)
 from app.modules.provisioning.saneo import (MOTIVO_HTTP_RECHAZADO,
-                                            MOTIVO_RESPUESTA_NO_VALIDA,
-                                            MOTIVO_VALOR_NO_VALIDO)
+                                            MOTIVO_RESPUESTA_NO_VALIDA)
 from app.modules.provisioning.tipos import (RESULTADO_EXITOSO,
                                             RESULTADO_SIN_CAMBIOS)
 
 RUTA = '/api_jsonrpc.php'
-NIVELES = ('usuario', 'admin')
-CAMPOS_NIVEL = ('rol', 'grupo')
+PARAMETROS = ('directorio', 'grupo_base')
 # Los ids de Zabbix son enteros en texto.
 ID_ZABBIX = re.compile(r'[0-9]{1,10}')
+# `userdirectoryid` "0": el usuario no está ligado a un directorio (local).
+SIN_DIRECTORIO = '0'
 YA_EXISTE = 'already exists'
 YA_ESTABA = ResultadoProveedor(RESULTADO_SIN_CAMBIOS)
-DETALLE_OTRO_ROL = 'usuario existente con otro rol o grupo'
-MENSAJE_POR_NIVEL = ('Debe declarar `usuario` y `admin`, cada uno con `rol` y '
-                     '`grupo`: ids de Zabbix (solo dígitos, entre comillas).')
+DETALLE_CUENTA_AJENA = 'usuario existente de otro directorio o local'
+MENSAJE_ID = 'Debe ser un id de Zabbix (solo dígitos, entre comillas).'
 MENSAJE_DESCONOCIDO = 'Campo no admitido.'
+MENSAJE_OBLIGATORIO = 'Obligatorio: userdirectoryid del LDAP en Zabbix.'
+CREAR = 'user.create'
 
 
 def validar_params(params):
     """`{campo: mensaje}`; vacío si los `params` son válidos."""
     errores = {clave: MENSAJE_DESCONOCIDO for clave in params
-               if clave != 'por_nivel'}
-    por_nivel = params.get('por_nivel')
-    if not isinstance(por_nivel, dict) or set(por_nivel) != set(NIVELES) or any(
-            not isinstance(por_nivel[n], dict)
-            or set(por_nivel[n]) != set(CAMPOS_NIVEL)
-            or not all(isinstance(v, str) and ID_ZABBIX.fullmatch(v)
-                       for v in por_nivel[n].values())
-            for n in NIVELES):
-        errores['por_nivel'] = MENSAJE_POR_NIVEL
+               if clave not in PARAMETROS}
+    if params.get('directorio') is None:
+        errores['directorio'] = MENSAJE_OBLIGATORIO
+    for clave in PARAMETROS:
+        valor = params.get(clave)
+        if valor is not None and not (isinstance(valor, str)
+                                      and ID_ZABBIX.fullmatch(valor)):
+            errores[clave] = MENSAJE_ID
     return errores
 
 
@@ -70,7 +81,7 @@ def _llamar(ctx, metodo, parametros):
     if error is not None:
         codigo = error.get('code') if isinstance(error, dict) else None
         texto = str(error.get('data', '')) if isinstance(error, dict) else ''
-        if YA_EXISTE in texto.lower():
+        if metodo == CREAR and YA_EXISTE in texto.lower():
             return None, YA_ESTABA
         detalle = 'error de la API' + (
             f' (código {codigo})' if isinstance(codigo, int)
@@ -81,65 +92,81 @@ def _llamar(ctx, metodo, parametros):
     return datos['result'], None
 
 
-def _buscar(ctx):
-    """`(userid o None, error)`: `user.get` por nombre de usuario."""
+def _id_valido(valor):
+    return isinstance(valor, str) and bool(ID_ZABBIX.fullmatch(valor))
+
+
+def _buscar(ctx, salida=('userid',)):
+    """`(usuario o None, error)`: `user.get` por nombre de usuario."""
     resultado, error = _llamar(ctx, 'user.get', {
-        'filter': {'username': ctx.usuario}, 'output': ['userid']})
+        'filter': {'username': ctx.usuario}, 'output': list(salida)})
     if error is not None:
         return None, error
     if not isinstance(resultado, list):
         return None, permanente(MOTIVO_RESPUESTA_NO_VALIDA)
     if not resultado:
         return None, None
-    userid = resultado[0].get('userid') if isinstance(resultado[0], dict) else None
-    if not isinstance(userid, str) or not ID_ZABBIX.fullmatch(userid):
+    usuario = resultado[0] if isinstance(resultado[0], dict) else {}
+    if not _id_valido(usuario.get('userid')):
         return None, permanente(MOTIVO_RESPUESTA_NO_VALIDA)
-    return userid, None
+    return usuario, None
+
+
+def _aprovisionar(ctx, userid):
+    """`user.provision`: Zabbix asigna rol y grupos según su mapeo LDAP."""
+    resultado, error = _llamar(ctx, 'user.provision', [userid])
+    if error is not None:
+        return error
+    ids = resultado.get('userids') if isinstance(resultado, dict) else None
+    if not isinstance(ids, list) or userid not in ids:
+        return permanente(MOTIVO_RESPUESTA_NO_VALIDA)
+    return None
 
 
 def otorgar(ctx):
-    nivel = ctx.params['por_nivel'].get(ctx.nivel)
-    if nivel is None:
-        return permanente(MOTIVO_VALOR_NO_VALIDO)
-    _, error = _llamar(ctx, 'user.create', {
-        'username': ctx.usuario, 'roleid': nivel['rol'],
-        'usrgrps': [{'usrgrpid': nivel['grupo']}]})
+    datos = {'username': ctx.usuario,
+             'userdirectoryid': ctx.params['directorio']}
+    if ctx.params.get('grupo_base'):
+        datos['usrgrps'] = [{'usrgrpid': ctx.params['grupo_base']}]
+    resultado, error = _llamar(ctx, CREAR, datos)
     if error is YA_ESTABA:
-        return _verificar_existente(ctx, nivel)
-    return error or ResultadoProveedor(RESULTADO_EXITOSO)
-
-
-def _verificar_existente(ctx, nivel):
-    """`sin_cambios` si el usuario existente tiene el rol y el grupo del nivel."""
-    resultado, error = _llamar(ctx, 'user.get', {
-        'filter': {'username': ctx.usuario},
-        'output': ['userid', 'roleid'], 'selectUsrgrps': ['usrgrpid']})
+        return _reaprovisionar_existente(ctx)
     if error is not None:
         return error
-    if not isinstance(resultado, list) or len(resultado) != 1 or not isinstance(
-            resultado[0], dict):
+    ids = resultado.get('userids') if isinstance(resultado, dict) else None
+    if not isinstance(ids, list) or len(ids) != 1 or not _id_valido(ids[0]):
         return permanente(MOTIVO_RESPUESTA_NO_VALIDA)
-    usuario = resultado[0]
-    grupos = usuario.get('usrgrps')
-    ids = {g.get('usrgrpid') for g in grupos if isinstance(g, dict)} if (
-        isinstance(grupos, list)) else set()
-    if usuario.get('roleid') == nivel['rol'] and nivel['grupo'] in ids:
-        return YA_ESTABA
-    return permanente(MOTIVO_HTTP_RECHAZADO, DETALLE_OTRO_ROL)
+    return _aprovisionar(ctx, ids[0]) or ResultadoProveedor(RESULTADO_EXITOSO)
+
+
+def _reaprovisionar_existente(ctx):
+    """Ya existe: si está ligado al mismo directorio se re-aprovisiona
+    (`sin_cambios`); una cuenta local o de otro directorio no se adopta
+    (error permanente)."""
+    usuario, error = _buscar(ctx, salida=('userid', 'userdirectoryid'))
+    if error is not None:
+        return error
+    if usuario is None:
+        return permanente(MOTIVO_RESPUESTA_NO_VALIDA)
+    directorio = usuario.get('userdirectoryid')
+    if (not _id_valido(directorio) or directorio == SIN_DIRECTORIO
+            or directorio != ctx.params['directorio']):
+        return permanente(MOTIVO_HTTP_RECHAZADO, DETALLE_CUENTA_AJENA)
+    return _aprovisionar(ctx, usuario['userid']) or YA_ESTABA
 
 
 def consultar(ctx):
-    userid, error = _buscar(ctx)
+    usuario, error = _buscar(ctx)
     if error is not None:
         return error
-    return ResultadoProveedor(RESULTADO_EXITOSO, presente=userid is not None)
+    return ResultadoProveedor(RESULTADO_EXITOSO, presente=usuario is not None)
 
 
 def revocar(ctx):
-    userid, error = _buscar(ctx)
+    usuario, error = _buscar(ctx)
     if error is not None:
         return error
-    if userid is None:
+    if usuario is None:
         return ResultadoProveedor(RESULTADO_SIN_CAMBIOS)
-    _, error = _llamar(ctx, 'user.delete', [userid])
+    _, error = _llamar(ctx, 'user.delete', [usuario['userid']])
     return error or ResultadoProveedor(RESULTADO_EXITOSO)

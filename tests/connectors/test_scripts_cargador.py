@@ -29,8 +29,7 @@ def test_un_yaml_valido_deja_la_entrada_lista(tmp_path):
     assert entrada.definicion == Definicion(
         clave='zabbix', script='zabbix', destino=HOST,
         credencial='pokemon/zabbix-api',
-        params={'por_nivel': {'usuario': {'rol': '1', 'grupo': '7'},
-                              'admin': {'rol': '3', 'grupo': '9'}}})
+        params={'directorio': '1'})
 
 
 def test_un_archivo_vacio_no_tiene_conectores(tmp_path):
@@ -185,10 +184,9 @@ def test_un_script_que_falla_al_importarse_no_filtra_el_texto(tmp_path):
 
 
 def test_validar_params_del_script_se_aplica_a_las_entradas_activas(tmp_path):
-    texto = yaml_zabbix().replace('usuario: {rol: "1", grupo: "7"}',
-                                  'usuario: {rol: "x", grupo: "7"}')
+    texto = yaml_zabbix().replace('directorio: "1"', 'directorio: "x"')
     cat = catalogo(tmp_path, texto)
-    assert '`params.por_nivel`' in mensajes(cat)
+    assert '`params.directorio`' in mensajes(cat)
     assert not cat.entradas['zabbix'].lista
 
 
