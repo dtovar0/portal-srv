@@ -83,6 +83,11 @@ def plataformas_con_clave(clave):
 
 MENSAJE_CLAVE_AMBIGUA = ('La clave corresponde a más de una plataforma: '
                          'renombra una para que cada una tenga la suya.')
+# FNC-226: la clave del YAML no coincide con el nombre de ninguna plataforma
+# (p. ej. mal escrita): activa es un problema; inactiva, solo un aviso.
+MENSAJE_SIN_PLATAFORMA = ('No hay ninguna plataforma con esta clave: revisa que '
+                          'coincida con el nombre de la plataforma en minúsculas, '
+                          'sin acentos y con "-" entre palabras.')
 
 
 def entrada_en_codigo(plataforma):
