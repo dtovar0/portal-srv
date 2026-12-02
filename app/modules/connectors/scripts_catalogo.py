@@ -32,7 +32,7 @@ def _estado(ruta):
         info = ruta.stat()
     except OSError:
         return None
-    return (info.st_mtime_ns, info.st_size)
+    return (info.st_mtime_ns, info.st_size, info.st_mode)
 
 
 def _firma(catalogo=None):

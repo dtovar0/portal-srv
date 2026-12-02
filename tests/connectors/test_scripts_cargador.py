@@ -8,8 +8,8 @@ from app.modules.connectors.scripts_cargador import (ErrorScript,
 from app.modules.connectors.scripts_config import (Definicion,
                                                    leer_definiciones,
                                                    ruta_del_archivo)
-from tests.connectors.scripts_apoyo import (HOST, SCRIPT_MINIMO, entorno,
-                                            preparar, yaml_zabbix)
+from tests.connectors.scripts_apoyo import (HOST, RAIZ, SCRIPT_MINIMO,
+                                            entorno, preparar, yaml_zabbix)
 
 
 def catalogo(tmp_path, yaml_texto, scripts=None, **env):
@@ -206,8 +206,10 @@ def test_un_problema_en_una_entrada_no_afecta_a_las_demas(tmp_path):
     assert [c for c, _ in cat.problemas()] == ['rota']
 
 
-def test_el_yaml_del_repositorio_es_valido(tmp_path):
-    cat = cargar_catalogo(entorno=entorno())
+def test_la_plantilla_del_repositorio_es_valida(tmp_path):
+    """FNC-229: el repositorio lleva `conectores.example.yaml`; el real no."""
+    plantilla = RAIZ / 'conectores' / 'conectores.example.yaml'
+    cat = cargar_catalogo(ruta=plantilla, entorno=entorno())
     assert cat.problemas() == []
     assert 'zabbix' in cat.entradas and cat.entradas['zabbix'].activo is False
 

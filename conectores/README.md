@@ -2,18 +2,32 @@
 
 > **¿Vas a crear un conector?** Sigue la guía paso a paso: [GUIA.md](GUIA.md). Este archivo es la referencia de la interfaz.
 
-Cada plataforma que, además de su grupo del directorio, necesita un alta o una baja en otro sistema declara su conector en `conectores.yaml` y lo implementa como un **módulo Python** de esta carpeta. No se aceptan scripts de shell ni procesos externos.
+Cada plataforma que, además de su grupo del directorio, necesita un alta o una baja en otro sistema declara su conector en `conectores/conectores.yaml` y lo implementa como un **módulo Python** de esta carpeta. No se aceptan scripts de shell ni procesos externos.
 
 ## Archivos
 
 | Archivo | Para qué |
 |---|---|
-| `conectores.yaml` | Una entrada por plataforma (esquema cerrado; instrucciones en sus comentarios) |
+| `conectores.example.yaml` | **Plantilla** versionada: una entrada por plataforma (esquema cerrado; instrucciones en sus comentarios) con valores de ejemplo |
+| `conectores.yaml` | **Archivo real** de cada instalación, con las credenciales; no se versiona (`.gitignore`; el pre-commit lo rechaza). Se crea copiando la plantilla |
 | `<script>.py` | Módulo con `otorgar`, `revocar`, `consultar` y, opcional, `validar_params` |
 | `zabbix.py` | Ejemplo: usuarios de Zabbix 7.2 por JSON-RPC |
 | `GUIA.md` | Cómo crear un conector nuevo: pasos, plantillas de script y de pruebas, lista de revisión |
 
-Ruta del YAML: `CONNECTOR_SCRIPTS_FILE` (por omisión `conectores/conectores.yaml`). Los scripts siempre salen de esta carpeta.
+Ruta del YAML: `CONNECTOR_SCRIPTS_FILE` (por omisión `conectores/conectores.yaml`). Los scripts siempre salen de esta carpeta. Sin archivo real no hay conectores en código (no es un error).
+
+## Archivo real y credenciales (FNC-229)
+
+```bash
+cp conectores/conectores.example.yaml conectores/conectores.yaml
+chmod 600 conectores/conectores.yaml
+```
+
+- El instalador lo crea desde la plantilla solo si no existe (600) y nunca pisa uno existente.
+- `credencial` es **texto** (referencia del gestor: `.env` en dev, Vaultwarden en los demás) **o un objeto** `{token}`, `{usuario, password}` o `{usuario, token}` con los valores (esquema cerrado; texto de 4 a 512 caracteres).
+- Un valor `<...>` es de plantilla sin llenar: una entrada activa con él queda mal configurada.
+- Los valores nunca se muestran ni se registran (log, errores, `validar`, `probar`, `repr`).
+- Si el archivo real tiene credenciales y lo leen grupo u otros, `flask conectores validar` lo avisa (salida 1) y el log lo advierte; no bloquea la ejecución.
 
 ## Vínculo con la plataforma
 
@@ -49,7 +63,7 @@ Los motivos son los `MOTIVO_*` de `saneo.py`. El `detalle` es texto fijo corto: 
 | `ctx.nivel` | `usuario` o `admin` |
 | `ctx.plataforma` | Clave de la plataforma |
 | `ctx.params` | Copia de `params` del YAML |
-| `ctx.credencial` | `.secreto` y `.usuario` (su `repr` los oculta; nunca se registra) |
+| `ctx.credencial` | `.secreto` y `.usuario` (su `repr` los oculta; nunca se registra). Con valores en el YAML, `.secreto` es el `token` (o el `password`) y `.usuario` el `usuario`; `auth='bearer'` envía el token y `auth='basic'`, usuario y secreto |
 | `ctx.http.solicitar(metodo, ruta, cuerpo=, consulta=, auth='bearer'\|'basic'\|None, aceptar=())` | HTTPS atado al `destino` del YAML; devuelve `RespuestaScript(estado, datos)` |
 
 `ctx.http`: lista blanca de hosts, IP pública con DNS fijado, TLS verificado, sin redirecciones, respuesta de hasta 64 KB, tiempos de `CONNECTOR_TIMEOUT_SECONDS`, hasta 10 llamadas por operación. Un fallo de red, HTTP, JSON o de uid lanza `FalloDeConector` y la operación termina con su resultado: el script no lo captura. La `ruta` es fija (`[A-Za-z0-9._~/:-]`); lo variable va en `consulta` (se codifica) o en `cuerpo` (`json.dumps`, ASCII).

@@ -15,7 +15,7 @@ script (`scripts_contexto.py`) y se termina cada operación:
 """
 import copy
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from app.modules.connectors.base import Conector
 from app.modules.connectors.registry import TipoConector
@@ -87,7 +87,9 @@ class ConfiguracionEnCodigo:
     host: str
     port: int
     params: dict
-    credential_ref: str
+    credential_ref: str | None
+    # FNC-229: credencial escrita en el YAML (nunca se muestra).
+    credencial_en_valor: object = field(default=None, repr=False)
     id: None = None
     active: bool = True
     type: str = TIPO_EN_CODIGO
@@ -98,7 +100,8 @@ def configuracion_de_entrada(entrada, plataforma_id):
     return ConfiguracionEnCodigo(
         platform_id=plataforma_id, host=definicion.destino,
         port=definicion.puerto, params=definicion.params,
-        credential_ref=definicion.credencial)
+        credential_ref=definicion.credencial,
+        credencial_en_valor=definicion.valores)
 
 
 def tipo_de_entrada(entrada):

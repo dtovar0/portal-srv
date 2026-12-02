@@ -94,3 +94,7 @@ scratch/
 # Bitácoras de ejecución (logs/.gitkeep ya está versionado y se conserva)
 logs/
 !docs/logs/
+
+# Conectores en código (FNC-229): el archivo real lleva credenciales; se versiona solo conectores.example.yaml
+conectores/conectores.y*ml*
+!conectores/conectores.example.yaml

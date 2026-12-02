@@ -84,6 +84,26 @@ def test_ignora_env_y_datos_de_la_cuenta(clon):
     assert r.returncode == 0, r.stdout
 
 
+def test_ignora_el_yaml_real_de_los_conectores(clon):
+    """FNC-229: conectores.yaml es de la cuenta de servicio, como el .env."""
+    real = clon / 'conectores' / 'conectores.yaml'
+    real.parent.mkdir()
+    real.parent.chmod(0o755)
+    real.write_text('x: 1\n')
+    real.chmod(0o660)
+    r = _protegido(clon, os.getuid())
+    assert r.returncode == 0, r.stdout
+
+
+def test_rechaza_otro_archivo_de_conectores_con_escritura_de_grupo(clon):
+    otro = clon / 'conectores' / 'zabbix.py'
+    otro.parent.mkdir()
+    otro.parent.chmod(0o755)
+    otro.write_text('x\n')
+    otro.chmod(0o660)
+    assert _protegido(clon, os.getuid()).returncode != 0
+
+
 def test_rechaza_ancestro_escribible(tmp_path, clon):
     clon.parent.chmod(0o777)
     try:

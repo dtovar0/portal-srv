@@ -1,4 +1,4 @@
-"""Lectura y validación de `conectores/conectores.yaml` (FNC-224).
+"""Lectura y validación de `conectores/conectores.yaml` (FNC-224, FNC-229).
 
 Los conectores en código se declaran en un YAML del repositorio y cada uno
 apunta a un módulo Python de `conectores/`. Este módulo solo lee y valida la
@@ -13,8 +13,13 @@ apunta a un módulo Python de `conectores/`. Este módulo solo lee y valida la
   `identificador(nombre)` de `platforms/grupos.py` (`app-{plataforma}-{nivel}`,
   FNC-196). La clave del YAML debe estar ya en esa forma canónica.
 - `destino`: nombre de host de `CONNECTOR_ALLOWED_HOSTS` (nunca IP);
-  `credencial`: referencia del gestor de secretos con las mismas reglas que la
-  del conector de la base de datos (nunca el valor).
+  `credencial`: referencia del gestor de secretos (mismas reglas que la del
+  conector de la base de datos) **o** un objeto con los valores (FNC-229,
+  `scripts_credencial.py`). Los valores nunca se muestran ni se registran.
+- FNC-229: `conectores/conectores.yaml` es el archivo **real** de cada
+  instalación (fuera de git); el repositorio lleva `conectores.example.yaml`.
+  Si el real tiene credenciales en valor y lo leen grupo u otros, la lectura
+  devuelve un problema general (no bloquea la ejecución).
 - Una entrada `activo: false` solo se valida en su estructura: sirve de
   ejemplo con valores de relleno (host y parámetros no se comprueban).
 - Un problema en una entrada nunca detiene a las demás ni al portal: se
@@ -38,6 +43,10 @@ from app.modules.connectors.configuracion import (ErrorConfiguracionConectores,
 from app.modules.connectors.credenciales import (referencia_reservada,
                                                  referencia_valida,
                                                  referencias_en_conflicto)
+from app.modules.connectors.scripts_credencial import (MENSAJE_PLANTILLA,
+                                                       CredencialEnValor,
+                                                       es_plantilla,
+                                                       leer_credencial_en_valor)
 from app.modules.connectors.tipos import LARGO_NOMBRE, LARGO_REFERENCIA
 from app.modules.connectors.validacion import (PATRON_REFERENCIA,
                                                PROFUNDIDAD_MAXIMA_PARAMS,
@@ -50,6 +59,11 @@ RAIZ_PROYECTO = Path(__file__).resolve().parents[3]
 NOMBRE_CARPETA = 'conectores'
 CARPETA_SCRIPTS = RAIZ_PROYECTO / NOMBRE_CARPETA
 ARCHIVO_POR_OMISION = f'{NOMBRE_CARPETA}/conectores.yaml'
+# Plantilla versionada (FNC-229): el archivo real se crea copiándola y no se
+# versiona.
+ARCHIVO_PLANTILLA = f'{NOMBRE_CARPETA}/conectores.example.yaml'
+# Con credenciales en valor, solo el dueño debe poder leerlo.
+MASCARA_OTROS_Y_GRUPO = 0o077
 # Un YAML de conectores es corto; más que esto no es el archivo esperado.
 TAMANO_MAXIMO_BYTES = 262144
 
@@ -67,9 +81,11 @@ class Definicion:
     clave: str
     script: str
     destino: str
-    credencial: str
+    # Referencia del gestor, o `None` si la credencial va en `valores`.
+    credencial: str | None
     params: dict = field(default_factory=dict)
     puerto: int = PUERTO_HTTPS
+    valores: CredencialEnValor | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -202,8 +218,16 @@ def _problemas_entrada(clave, datos, entorno, cfg):
                          'ni una URL).')
     elif host is not None and activo and not host_permitido(host, cfg):
         problemas.append('`destino` no está en CONNECTOR_ALLOWED_HOSTS.')
-    if 'credencial' in datos:
-        mensaje = _problema_referencia(datos['credencial'], entorno)
+    referencia, valores = None, None
+    if isinstance(datos.get('credencial'), dict):
+        valores, problemas_credencial = leer_credencial_en_valor(
+            datos['credencial'])
+        problemas.extend(problemas_credencial)
+        if valores is not None and activo and valores.con_plantilla_sin_llenar():
+            problemas.append(MENSAJE_PLANTILLA)
+    elif 'credencial' in datos:
+        referencia = datos['credencial']
+        mensaje = _problema_referencia(referencia, entorno)
         if mensaje:
             problemas.append(mensaje)
     params = datos.get('params', {})
@@ -211,17 +235,17 @@ def _problemas_entrada(clave, datos, entorno, cfg):
     if problemas:
         return problemas, None, activo
     return problemas, Definicion(clave=clave, script=script, destino=host,
-                                 credencial=datos['credencial'],
-                                 params=params), activo
+                                 credencial=referencia, params=params,
+                                 valores=valores), activo
 
 
 def _conflictos_de_credencial(entradas):
     """Agrega un problema a las entradas cuyas referencias dan la misma
     variable de dev que la de otra entrada (B3 de FNC-050)."""
     referencias = {e.definicion.credencial for e in entradas.values()
-                   if e.definicion}
+                   if e.definicion and e.definicion.credencial}
     for clave, entrada in list(entradas.items()):
-        if not entrada.definicion:
+        if not entrada.definicion or not entrada.definicion.credencial:
             continue
         otras = referencias_en_conflicto(entrada.definicion.credencial,
                                          referencias)
@@ -230,6 +254,31 @@ def _conflictos_de_credencial(entradas):
                 clave, entrada.activo, None, entrada.problemas + (
                     '`credencial` equivale a la de otra entrada; usa la misma '
                     'o una distinta.',))
+
+
+def _con_credenciales_reales(datos):
+    """`True` si alguna entrada trae una credencial en valor que no es de
+    plantilla (el archivo ya guarda secretos de verdad)."""
+    return any(isinstance(v, dict) and isinstance(v.get('credencial'), dict)
+               and any(isinstance(x, str) and x.strip() and not es_plantilla(x)
+                       for x in v['credencial'].values())
+               for v in datos.values())
+
+
+def _aviso_de_permisos(ruta, datos):
+    """Mensaje si el archivo con credenciales en valor lo leen grupo u otros
+    (no bloquea la ejecución), o `None`."""
+    if not _con_credenciales_reales(datos):
+        return None
+    try:
+        modo = ruta.stat().st_mode
+    except OSError:
+        return None
+    if not modo & MASCARA_OTROS_Y_GRUPO:
+        return None
+    return ('El archivo de conectores tiene credenciales y es accesible a '
+            f'otros usuarios (permisos {modo & 0o777:03o}): déjalo en 600 '
+            '(`chmod 600`).')
 
 
 def leer_definiciones(ruta=None, entorno=None):
@@ -253,4 +302,5 @@ def leer_definiciones(ruta=None, entorno=None):
         entradas[nombre] = EntradaLeida(nombre, activo, definicion,
                                         tuple(problemas))
     _conflictos_de_credencial(entradas)
-    return Lectura(entradas)
+    aviso = _aviso_de_permisos(Path(ruta), datos)
+    return Lectura(entradas, (aviso,) if aviso else ())
