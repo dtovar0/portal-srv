@@ -6,6 +6,7 @@
 ## [Sin publicar]
 
 ### Cambiado
+- Conectores: el script de Zabbix ya no repite permisos; crea el usuario y lo aprovisiona (`user.provision`) para que Zabbix aplique su mapeo de grupos LDAP (`app-zabbix-users`/`-admins`). Se retira `por_nivel` del ejemplo (FNC-227, 2026-12-02).
 - Conectores: `flask conectores validar` marca como problema una entrada activa de `conectores.yaml` cuya clave no coincide con ninguna plataforma, y avisa si la entrada está inactiva (FNC-226, 2026-12-02).
 - Conectores en código: los conectores se declaran en `conectores/conectores.yaml` (esquema cerrado, clave = la de la plataforma en su grupo LDAP) y se implementan como módulos Python de `conectores/` (`otorgar`, `revocar`, `consultar`, `validar_params`) con un `ctx` y un cliente HTTPS atado al destino; si la plataforma está en el YAML manda ese conector y, si no, el de la base de datos. `flask conectores validar` y `flask conectores probar <clave> --correo <correo>`; un error de configuración no detiene el portal (motivo `conector_mal_configurado`); `CONNECTOR_SCRIPTS_FILE`; dependencia `PyYAML==6.0.3`; `conectores/zabbix.py` para Zabbix 7.2; contrato `conectores-y-ejecuciones` 1.9 (FNC-224, 2026-12-01).
 - Web: el formulario del conector `api` edita `por_nivel`, hasta 3 pasos por operación con `evaluar`, `capturar` y `si_falta_captura`, y guarda sin perder ningún campo del esquema 1.8; lista las marcas disponibles y trae la plantilla «Zabbix (JSON-RPC)» (DIS-167, 2026-12-01).

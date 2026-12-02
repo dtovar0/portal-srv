@@ -70,3 +70,6 @@ Un error de configuración no detiene el portal: se registra en el log y esa pla
 
 ## Validar la clave (FNC-226)
 - `flask conectores validar` marca como **problema** una entrada `activo: true` cuya clave no coincide con ninguna plataforma (clave mal escrita o plataforma renombrada); si la entrada está inactiva, solo avisa.
+
+## Zabbix (FNC-227)
+- Los permisos no se configuran en el YAML: el script crea al usuario y llama a `user.provision`; Zabbix asigna rol y grupos por su mapeo de `app-zabbix-users`/`app-zabbix-admins`.
