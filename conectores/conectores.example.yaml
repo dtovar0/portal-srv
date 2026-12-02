@@ -1,0 +1,77 @@
+# Plantilla de los conectores en código (FNC-224, FNC-229).
+#
+# Este archivo es la PLANTILLA (versionada, solo valores de ejemplo, como
+# `.env.example`). El archivo REAL de cada instalación es
+# `conectores/conectores.yaml`: se crea copiando esta plantilla, NO se
+# versiona (está en .gitignore y el pre-commit lo rechaza) y lleva las
+# credenciales de verdad. Déjalo en modo 600:
+#   cp conectores/conectores.example.yaml conectores/conectores.yaml
+#   chmod 600 conectores/conectores.yaml
+# Sin archivo real no hay conectores en código (no es un error). El instalador
+# lo crea desde esta plantilla solo si no existe.
+#
+# Cada entrada declara cómo da y quita accesos una plataforma que no usa
+# solo su grupo del directorio. El script de cada una es un módulo Python de
+# esta carpeta (`conectores/<script>.py`); ver `conectores/README.md`.
+# Para crear uno nuevo, sigue `conectores/GUIA.md`.
+# Valida los cambios con:  flask conectores validar
+# y prueba contra el destino real con:
+#   flask conectores probar <clave> --correo <correo>
+#
+# Cómo se escribe una entrada
+#   <clave>:      Clave de la plataforma: la misma de su grupo del directorio
+#                 (`app-<clave>-<nivel>`). Es el nombre de la plataforma en
+#                 minúsculas, sin acentos y con "-" entre palabras:
+#                 "Contabilidad General" -> contabilidad-general.
+#     script:     Nombre del módulo de esta carpeta (sin ".py"; sin puntos ni
+#                 "/"). Obligatorio.
+#     destino:    Nombre de host del servicio (nunca una IP ni una URL). Debe
+#                 estar en CONNECTOR_ALLOWED_HOSTS. Obligatorio.
+#     credencial: Obligatoria, en una de dos formas:
+#                   a) texto: referencia del ítem en el gestor de secretos
+#                      (p. ej. pokemon/zabbix-api); el valor sale de `.env` en
+#                      desarrollo o de Vaultwarden en los demás entornos.
+#                   b) objeto con los valores, escritos en el archivo REAL:
+#                        {token: "..."}                    (bearer)
+#                        {usuario: "...", password: "..."} (basic)
+#                        {usuario: "...", token: "..."}
+#                      Valores entre comillas, de 4 a 512 caracteres. Una clave
+#                      distinta de token, usuario y password es un error. Un
+#                      valor `<...>` es de plantilla sin llenar: una entrada
+#                      activa con él queda mal configurada.
+#                 Nunca pongas valores reales en esta plantilla.
+#     activo:     true para usarlo; false (por omisión) lo desactiva. Una
+#                 entrada inactiva solo se valida en su estructura.
+#     params:     Opciones propias del script, sin secretos; las valida el
+#                 script (`validar_params`).
+#
+# Reglas
+#   - Una clave desconocida o repetida es un error.
+#   - Si la plataforma está aquí, manda este conector (activo o no); solo si no
+#     está se usa el conector configurado en la base de datos.
+#   - Un error en una entrada no detiene el portal: se registra en el log y esa
+#     plataforma queda sin conector (el trabajo falla con
+#     `conector_mal_configurado`).
+#   - Los valores de `credencial` nunca se muestran ni se registran. Si el
+#     archivo real los trae y lo leen grupo u otros, `flask conectores validar`
+#     lo avisa como problema y el log lo advierte.
+#   - Sin hosts reales ni IP en la plantilla.
+
+# Ejemplo: usuarios de Zabbix 7.2 (el inicio de sesión es por LDAP). Los
+# permisos NO se ponen aquí: los da el grupo del directorio que ya maneja el
+# portal (app-zabbix-users / app-zabbix-admins) y el mapeo de grupos LDAP
+# (User group mapping) definido en Zabbix; el script crea al usuario y le pide
+# a Zabbix que lo aprovisione. En el archivo REAL cambia el destino por tu
+# Zabbix, pon tu token de API en `credencial` y `activo: true`.
+zabbix:
+  script: zabbix
+  destino: zabbix.ejemplo.local
+  credencial:
+    token: "<TOKEN_DE_API>"      # token de API de Zabbix (bearer)
+  # Otras formas, solo una por entrada:
+  #   credencial: pokemon/zabbix-api                      (referencia del gestor)
+  #   credencial: {usuario: "<USUARIO>", password: "<PASSWORD>"}   (basic)
+  activo: false
+  params:
+    directorio: "1"     # userdirectoryid del LDAP en Zabbix (obligatorio)
+    # grupo_base: "7"   # opcional: solo si tu Zabbix exige un grupo al crear

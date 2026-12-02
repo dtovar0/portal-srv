@@ -18,6 +18,7 @@ from sqlalchemy import func
 from app.modules.auth.models import User
 from app.modules.connectors import credenciales
 from app.modules.connectors.provider import ProveedorConector
+from app.modules.connectors.scripts_config import clave_visible
 from app.modules.connectors.scripts_catalogo import (MENSAJE_CLAVE_AMBIGUA,
                                                      MENSAJE_SIN_PLATAFORMA,
                                                      clave_de,
@@ -52,7 +53,7 @@ def validar():
             estado = 'ok (activo)'
         else:
             estado = 'ok (inactivo: solo se validó la estructura)'
-        click.echo(f'{clave}: {estado}')
+        click.echo(f'{clave_visible(clave)}: {estado}')
     problemas = catalogo.problemas()
     problemas += [(clave, MENSAJE_CLAVE_AMBIGUA) for clave in sorted(
         catalogo.entradas) if len(plataformas_con_clave(clave)) > 1]
@@ -62,10 +63,10 @@ def validar():
                   if catalogo.entradas[clave].activo]
     for clave in sin_plataforma:
         if not catalogo.entradas[clave].activo:
-            click.echo(f'  - [{clave}] Aviso: {MENSAJE_SIN_PLATAFORMA[0].lower()}'
+            click.echo(f'  - [{clave_visible(clave)}] Aviso: {MENSAJE_SIN_PLATAFORMA[0].lower()}'
                        f'{MENSAJE_SIN_PLATAFORMA[1:]}')
     for clave, mensaje in problemas:
-        click.echo(f'  - {f"[{clave}] " if clave else ""}{mensaje}', err=True)
+        click.echo(f'  - {f"[{clave_visible(clave)}] " if clave else ""}{mensaje}', err=True)
     if problemas:
         raise click.ClickException(f'{len(problemas)} problema(s) en '
                                    'conectores.yaml.')

@@ -18,19 +18,39 @@ Regla: si la plataforma puede leer el permiso del grupo LDAP, **no lo repitas** 
 |---|---|---|
 | Clave de la plataforma | Nombre en el portal en minúsculas, sin acentos, `-` entre palabras («Mesa de Ayuda» → `mesa-de-ayuda`) | Clave de la entrada del YAML |
 | Host de la API | Documentación o admin de la plataforma | `destino` del YAML y `CONNECTOR_ALLOWED_HOSTS` |
-| Credencial (token o usuario y contraseña) | Admin de la plataforma; con el mínimo permiso para crear, consultar y borrar usuarios | Gestor de secretos (ver 2) |
+| Credencial (token o usuario y contraseña) | Admin de la plataforma; con el mínimo permiso para crear, consultar y borrar usuarios | `credencial` del archivo real `conectores/conectores.yaml` (ver 2) |
 | Métodos de la API | Documentación oficial: crear, buscar por nombre de usuario, borrar | El script |
 | Identificador del usuario | Normalmente el uid de LDAP (`ctx.usuario`); si la plataforma usa correo, `ctx.cuenta` | El script |
 
 ## 2. Credencial y host
 
-| Entorno | Credencial | Host |
-|---|---|---|
-| Dev | `.env`: `CONNECTOR_CREDENTIAL_POKEMON_<CLAVE>_API=<secreto>` (y `…__USUARIO=` si es *basic*) | `.env`: agregar a `CONNECTOR_ALLOWED_HOSTS` |
-| Staging / prod | Vaultwarden: ítem *login* llamado `pokemon/<clave>-api` en la colección del portal | Configuración del servidor |
+Hay **dos archivos**, como `.env.example` y `.env`:
 
-- La referencia `pokemon/<clave>-api` se convierte en la variable `CONNECTOR_CREDENTIAL_POKEMON_<CLAVE>_API` (mayúsculas, `-` y `/` → `_`).
-- Nunca pongas el secreto en el YAML, el script, una prueba o un commit.
+| Archivo | Versionado | Contenido |
+|---|---|---|
+| `conectores/conectores.example.yaml` | Sí | **Plantilla**: valores de ejemplo (`"<TOKEN_DE_API>"`), nunca datos reales |
+| `conectores/conectores.yaml` | **No** (`.gitignore`; el pre-commit lo rechaza) | **Archivo real** de cada instalación, con las credenciales de verdad |
+
+Se crea copiando la plantilla y dejándolo en modo 600 (el instalador lo hace solo si no existe):
+
+```bash
+cp conectores/conectores.example.yaml conectores/conectores.yaml
+chmod 600 conectores/conectores.yaml
+```
+
+`credencial` admite dos formas (una por entrada):
+
+| Forma | Ejemplo | Cuándo |
+|---|---|---|
+| Valores en el archivo real | `{token: "abc..."}`, `{usuario: "u", password: "p"}` o `{usuario: "u", token: "t"}` | Lo normal: la instalación lo llena |
+| Referencia del gestor (texto) | `pokemon/<clave>-api` | Si prefieres `.env` (dev) o Vaultwarden (staging y producción) |
+
+- Con valores: esquema cerrado (solo `token`, `usuario` y `password`), cada uno texto de 4 a 512 caracteres; `ctx.credencial.secreto` es el token (o el password) y `ctx.credencial.usuario` el usuario, igual que con la referencia. `auth='bearer'` envía el token; `auth='basic'`, usuario y secreto.
+- Un valor `<...>` es de plantilla sin llenar: una entrada **activa** con él queda mal configurada (`conector_mal_configurado`).
+- Con referencia: la variable es `CONNECTOR_CREDENTIAL_POKEMON_<CLAVE>_API` (mayúsculas, `-` y `/` → `_`; `…__USUARIO` si es *basic*) en dev, o el ítem *login* de Vaultwarden en los demás entornos.
+- Los valores nunca se muestran ni se registran. Si el archivo real tiene credenciales y lo leen grupo u otros, `flask conectores validar` lo avisa y el log lo advierte.
+- Nunca pongas valores reales en la plantilla, el script, una prueba ni un commit.
+- Host: agrégalo a `CONNECTOR_ALLOWED_HOSTS` (`.env` en dev; configuración del servidor en los demás entornos).
 
 ## 3. Rama y tarea
 
@@ -141,13 +161,14 @@ def revocar(ctx):
 
 ## 5. Entrada del YAML
 
-Agrégala **inactiva** mientras pruebas:
+Agrégala **inactiva** mientras pruebas. En la plantilla `conectores.example.yaml` (versionada) va con valores de ejemplo; en tu `conectores.yaml` real, con los valores de verdad:
 
 ```yaml
 mesa-de-ayuda:                  # clave de la plataforma
   script: mesa_de_ayuda         # conectores/mesa_de_ayuda.py
   destino: mesa.ejemplo.local   # host de la API (en CONNECTOR_ALLOWED_HOSTS)
-  credencial: pokemon/mesa-de-ayuda-api
+  credencial:
+    token: "<TOKEN_DE_API>"     # plantilla; en el archivo real, el token verdadero
   activo: false
   params: {}
 ```
@@ -226,22 +247,22 @@ Corre: `venv/bin/pytest tests/connectors -q`.
 
 ## 7. Validar y probar contra la plataforma real
 
-1. `flask conectores validar`: el YAML, la revisión del script y que la clave tenga plataforma.
+1. `flask conectores validar` (sobre el archivo real): el YAML, la revisión del script, que la clave tenga plataforma, que no queden valores de plantilla en entradas activas y que el archivo esté en 600.
 2. Pon `activo: true` solo en tu entorno de prueba.
 3. `flask conectores probar <clave> --correo <correo>`: ejecuta `consultar` contra la API real **sin modificar nada** (usa una cuenta del portal que esté en LDAP).
 4. Haz un alta y una baja reales desde el portal con una cuenta de prueba y revisa la bitácora en `/admin/jobs`.
 
 ## 8. Activar
 
-- `activo: true` en el YAML, commit y PR según el flujo `tarea → develop → staging → main`.
-- Reinicia el portal y el worker para que carguen el YAML y el script.
-- En staging y producción: credencial en Vaultwarden y host en `CONNECTOR_ALLOWED_HOSTS` antes de activar.
+- El script y la entrada de la **plantilla** (inactiva, con valores de ejemplo) van en commit y PR según el flujo `tarea → develop → staging → main`.
+- En cada instalación: agrega la entrada a su `conectores/conectores.yaml` real (fuera de git), con las credenciales verdaderas, `activo: true` y el host en `CONNECTOR_ALLOWED_HOSTS`.
+- Reinicia el portal y el worker para que carguen el archivo y el script.
 
 ## 9. Lista de revisión
 
 - [ ] La plataforma no puede tomar el permiso del grupo LDAP por sí sola (o el conector no repite permisos)
 - [ ] Clave del YAML = clave de la plataforma (`flask conectores validar` sin problemas)
-- [ ] Credencial solo como referencia; host en la lista blanca
+- [ ] La plantilla versionada solo lleva valores de ejemplo (`<...>`); las credenciales reales, solo en el `conectores.yaml` real (600, fuera de git); host en la lista blanca
 - [ ] `validar_params` cierra las claves admitidas
 - [ ] Otorgar y revocar idempotentes; revocar consulta antes de borrar
 - [ ] No se adoptan cuentas ajenas

@@ -153,6 +153,9 @@ class ProveedorConector(Provisioner):
             usuario_ldap=lru_cache(maxsize=None)(lambda: resolver_uid(cuenta)))
 
     def _credencial(self, configuracion):
+        en_valor = getattr(configuracion, 'credencial_en_valor', None)
+        if en_valor is not None:  # FNC-229: va en el YAML, no en el gestor
+            return en_valor.credencial()
         referencia = configuracion.credential_ref
         if not referencia_valida(referencia) or referencias_en_conflicto(
                 referencia, referencias_de_otras(configuracion.id)):
