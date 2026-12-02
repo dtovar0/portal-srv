@@ -3,6 +3,7 @@
 # Cada entrada declara cómo da y quita accesos una plataforma que no usa
 # solo su grupo del directorio. El script de cada una es un módulo Python de
 # esta carpeta (`conectores/<script>.py`); ver `conectores/README.md`.
+# Para crear uno nuevo, sigue `conectores/GUIA.md`.
 # Valida los cambios con:  flask conectores validar
 # y prueba contra el destino real con:
 #   flask conectores probar <clave> --correo <correo>
