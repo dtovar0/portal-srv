@@ -1,0 +1,6 @@
+# PowerAdmin (FNC-231). Sin secretos: van en el vault.
+poweradmin_habilitado: true
+poweradmin_nginx_conf: poweradmin
+# Nombre de host público.
+poweradmin_host: "poweradmin.{{ dominio_base }}"
+poweradmin_upstream: "http://localhost:8080"  # PENDIENTE: puerto interno real

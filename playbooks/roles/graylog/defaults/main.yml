@@ -1,0 +1,6 @@
+# Graylog (FNC-231). Sin secretos: van en el vault.
+graylog_habilitado: true
+graylog_nginx_conf: graylog
+# Nombre de host público.
+graylog_host: "graylog.{{ dominio_base }}"
+graylog_upstream: "http://localhost:8080"  # PENDIENTE: puerto interno real

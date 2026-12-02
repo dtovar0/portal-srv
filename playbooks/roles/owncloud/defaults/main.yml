@@ -1,0 +1,8 @@
+# ownCloud (FNC-231). Sin secretos: van en el vault.
+owncloud_habilitado: true
+owncloud_nginx_conf: owncloud
+# Nombre de host público.
+owncloud_host: "owncloud.{{ dominio_base }}"
+owncloud_upstream: "http://localhost:8090"
+owncloud_datos: "{{ docker_datos_base }}/owncloud"  # PENDIENTE: confirmar ruta de volúmenes
+owncloud_imagen: "owncloud/server:10.16"

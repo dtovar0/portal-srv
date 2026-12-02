@@ -1,0 +1,28 @@
+# Oxidized (FNC-231).
+
+- name: Carpeta de datos de Oxidized
+  ansible.builtin.file:
+    path: "{{ oxidized_datos }}"
+    state: directory
+    mode: "0750"
+  when: oxidized_habilitado | bool
+
+- name: Contenedor oxidized
+  community.docker.docker_container:
+    name: oxidized
+    image: "{{ oxidized_imagen }}"
+    restart_policy: unless-stopped
+    published_ports:
+      - "{{ bind_local }}:8888:8888"
+    volumes:
+      - "{{ oxidized_datos }}:/data"  # PENDIENTE: ruta interna real del contenedor
+    # PENDIENTE: variables de entorno; los secretos desde el vault.
+  when: oxidized_habilitado | bool
+
+- name: Nginx de Oxidized
+  ansible.builtin.include_role:
+    name: nginx_vhost
+  vars:
+    vhost_nombre: "{{ oxidized_nginx_conf }}"
+    vhost_plantilla: "{{ role_path }}/templates/nginx.conf.j2"
+  when: oxidized_habilitado | bool

@@ -1,0 +1,10 @@
+# Terminal Packet (JumpServer) (FNC-231). Sin secretos: van en el vault.
+terminal_packet_habilitado: true
+terminal_packet_nginx_conf: terminal-packet
+# Nombre de host público.
+terminal_packet_host: "terminal-packet.{{ dominio_base }}"
+terminal_packet_upstream: "http://localhost:8086"
+terminal_packet_version: "v5.1.1-ce"
+# Puertos publicados hoy: web 8086 y 8446, SSH (koko) 2222 y 5011.
+# Contenedores: jms_web, jms_core, jms_celery, jms_koko, jms_kael,
+# jms_chen y jms_redis (redis 7.4.10-bookworm).

@@ -1,0 +1,12 @@
+# Terminal Packet (JumpServer) (FNC-231). PENDIENTE: pegar aquí el contenido actual de
+# /etc/nginx/conf.d/terminal-packet.conf y reemplazar los valores fijos por
+# variables ({{ terminal_packet_host }}, {{ terminal_packet_upstream }}). Sin IPs.
+server {
+    listen 80;
+    server_name {{ terminal_packet_host }};
+    location / {
+        proxy_pass {{ terminal_packet_upstream }};
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}

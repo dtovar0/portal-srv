@@ -1,0 +1,6 @@
+# GitLab (FNC-231). Sin secretos: van en el vault.
+gitlab_habilitado: true
+gitlab_nginx_conf: gitlab
+# Nombre de host público.
+gitlab_host: "gitlab.{{ dominio_base }}"
+gitlab_upstream: "http://localhost:8080"  # PENDIENTE: puerto interno real

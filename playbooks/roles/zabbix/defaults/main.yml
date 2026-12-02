@@ -1,0 +1,6 @@
+# Zabbix (FNC-231). Sin secretos: van en el vault.
+zabbix_habilitado: true
+zabbix_nginx_conf: zabbix
+# Nombre de host público.
+zabbix_host: "zabbix.{{ dominio_base }}"
+zabbix_upstream: "http://localhost:8080"  # PENDIENTE: puerto interno real

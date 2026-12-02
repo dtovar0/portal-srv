@@ -1,0 +1,12 @@
+# BookStack (FNC-231). PENDIENTE: pegar aquí el contenido actual de
+# /etc/nginx/conf.d/bookstack.conf y reemplazar los valores fijos por
+# variables ({{ bookstack_host }}, {{ bookstack_upstream }}). Sin IPs.
+server {
+    listen 80;
+    server_name {{ bookstack_host }};
+    location / {
+        proxy_pass {{ bookstack_upstream }};
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}

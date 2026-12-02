@@ -1,0 +1,12 @@
+# NetBox (FNC-231). PENDIENTE: pegar aquí el contenido actual de
+# /etc/nginx/conf.d/netbox.conf y reemplazar los valores fijos por
+# variables ({{ netbox_host }}, {{ netbox_upstream }}). Sin IPs.
+server {
+    listen 80;
+    server_name {{ netbox_host }};
+    location / {
+        proxy_pass {{ netbox_upstream }};
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}

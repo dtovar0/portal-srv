@@ -1,0 +1,6 @@
+# BookStack (FNC-231).
+- name: BookStack
+  hosts: plataformas
+  become: true
+  roles:
+    - role: bookstack

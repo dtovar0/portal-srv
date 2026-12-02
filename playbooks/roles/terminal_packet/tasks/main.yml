@@ -1,0 +1,14 @@
+# Terminal Packet (JumpServer) (FNC-231).
+
+# PENDIENTE: JumpServer se instala y actualiza con su instalador oficial
+# (jumpserver-installer / jmsctl), que genera sus propios compose y .env.
+# Aquí: descargar el instalador de la versión {{ terminal_packet_version }},
+# plantillar su config.txt (secretos desde el vault) y ejecutar jmsctl.
+
+- name: Nginx de Terminal Packet (JumpServer)
+  ansible.builtin.include_role:
+    name: nginx_vhost
+  vars:
+    vhost_nombre: "{{ terminal_packet_nginx_conf }}"
+    vhost_plantilla: "{{ role_path }}/templates/nginx.conf.j2"
+  when: terminal_packet_habilitado | bool
