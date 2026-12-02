@@ -1,0 +1,6 @@
+# IPAM (FNC-231).
+- name: IPAM
+  hosts: plataformas
+  become: true
+  roles:
+    - role: ipam

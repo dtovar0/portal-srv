@@ -1,0 +1,6 @@
+# Vaultwarden (FNC-231). Sin secretos: van en el vault.
+vaultwarden_habilitado: true
+vaultwarden_nginx_conf: vaultwarden
+# Nombre de host público.
+vaultwarden_host: "vaultwarden.{{ dominio_base }}"
+vaultwarden_upstream: "http://localhost:8080"  # PENDIENTE: puerto interno real

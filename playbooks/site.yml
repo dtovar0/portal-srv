@@ -1,0 +1,18 @@
+# Todas las plataformas (FNC-231).
+- import_playbook: gitlab.yml
+- import_playbook: bookstack.yml
+- import_playbook: airflow.yml
+- import_playbook: grafana.yml
+- import_playbook: owncloud.yml
+- import_playbook: semaphore.yml
+- import_playbook: poweradmin.yml
+- import_playbook: terminal_packet.yml
+- import_playbook: graylog.yml
+- import_playbook: ipam.yml
+- import_playbook: netbox.yml
+- import_playbook: oxidized.yml
+- import_playbook: widget.yml
+- import_playbook: zabbix.yml
+- import_playbook: openldap.yml
+- import_playbook: vaultwarden.yml
+- import_playbook: tacacs.yml

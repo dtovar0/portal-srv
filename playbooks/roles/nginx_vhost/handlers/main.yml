@@ -1,0 +1,9 @@
+- name: Validar y recargar nginx
+  ansible.builtin.command: nginx -t
+  changed_when: false
+  notify: Recargar nginx
+
+- name: Recargar nginx
+  ansible.builtin.service:
+    name: nginx
+    state: reloaded

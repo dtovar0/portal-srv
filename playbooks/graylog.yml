@@ -1,0 +1,6 @@
+# Graylog (FNC-231).
+- name: Graylog
+  hosts: plataformas
+  become: true
+  roles:
+    - role: graylog

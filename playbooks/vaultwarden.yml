@@ -1,0 +1,6 @@
+# Vaultwarden (FNC-231).
+- name: Vaultwarden
+  hosts: plataformas
+  become: true
+  roles:
+    - role: vaultwarden

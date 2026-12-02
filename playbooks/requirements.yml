@@ -1,0 +1,4 @@
+# Colecciones necesarias (FNC-231).
+collections:
+  - name: community.docker
+  - name: ansible.posix

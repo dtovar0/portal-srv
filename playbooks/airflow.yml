@@ -1,0 +1,6 @@
+# Airflow (FNC-231).
+- name: Airflow
+  hosts: plataformas
+  become: true
+  roles:
+    - role: airflow

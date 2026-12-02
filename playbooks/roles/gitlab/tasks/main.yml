@@ -1,0 +1,12 @@
+# GitLab (FNC-231).
+
+# PENDIENTE: instalación y configuración de GitLab (paquetes, base de
+# datos, servicio, integración con LDAP/OIDC).
+
+- name: Nginx de GitLab
+  ansible.builtin.include_role:
+    name: nginx_vhost
+  vars:
+    vhost_nombre: "{{ gitlab_nginx_conf }}"
+    vhost_plantilla: "{{ role_path }}/templates/nginx.conf.j2"
+  when: gitlab_habilitado | bool

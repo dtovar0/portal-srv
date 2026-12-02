@@ -1,0 +1,6 @@
+# IPAM (FNC-231). Sin secretos: van en el vault.
+ipam_habilitado: true
+ipam_nginx_conf: ipam
+# Nombre de host público.
+ipam_host: "ipam.{{ dominio_base }}"
+ipam_upstream: "http://localhost:8080"  # PENDIENTE: puerto interno real

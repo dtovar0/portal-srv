@@ -1,0 +1,6 @@
+# Grafana (FNC-231).
+- name: Grafana
+  hosts: plataformas
+  become: true
+  roles:
+    - role: grafana
