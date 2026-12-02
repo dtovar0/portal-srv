@@ -67,3 +67,6 @@ Todo acceso a la red pasa por `ctx.http`. Se revisa antes de importar (`revisar_
 ## Errores
 
 Un error de configuración no detiene el portal: se registra en el log y esa plataforma queda sin conector; sus trabajos fallan con `conector_mal_configurado`. Si la plataforma no está en el YAML se usa el conector de la base de datos (compatibilidad).
+
+## Validar la clave (FNC-226)
+- `flask conectores validar` marca como **problema** una entrada `activo: true` cuya clave no coincide con ninguna plataforma (clave mal escrita o plataforma renombrada); si la entrada está inactiva, solo avisa.
