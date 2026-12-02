@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Versión | 1.9 (2026-12-01) |
+| Versión | 1.10 (2026-12-02) |
 | Proveedor | backend (FNC-051, FNC-222, FNC-224, FNC-052, FNC-061, FNC-062; base FNC-049, FNC-050) |
 | Consumidores | web (FNC-069; pantallas DIS-022, DIS-018, DIS-140; DIS-167 para los parámetros de 1.8) |
 | Solicitudes | — |
@@ -170,7 +170,7 @@ Decisión del dueño (2026-12-01): los conectores se configuran en el **reposito
 - Vínculo seguro: solo el superadmin crea o renombra una plataforma con un nombre cuya clave está en el YAML (`422 fields.name`); si dos plataformas dan la misma clave, ninguna usa el conector (`conector_mal_configurado`).
 - Comandos: `flask conectores validar` (lista los problemas; salida 1 si hay) y `flask conectores probar <clave> --correo <correo>` (`consultar` real, sin cambios; sustituye el botón «Probar»).
 - Motivo nuevo en la bitácora (mensaje genérico): `conector_mal_configurado`.
-- Zabbix 7.2: `conectores/zabbix.py` (POST `/api_jsonrpc.php`, `Authorization: Bearer`; error JSON-RPC con HTTP 200 → error; «already exists» → `sin_cambios` solo si el usuario tiene el rol y el grupo del nivel (si no, error); `user.create` sin contraseña con `roleid` y `usrgrps` de `params.por_nivel`; `consultar` con `user.get`; `revocar` con `user.get` y `user.delete`).
+- Zabbix 7.2: `conectores/zabbix.py` (POST `/api_jsonrpc.php`, `Authorization: Bearer`; error JSON-RPC con HTTP 200 → error). FNC-227: los permisos los da el mapeo LDAP de Zabbix: `user.create` con `username` (uid LDAP) y `userdirectoryid` (`params.directorio`, obligatorio) y `usrgrps` (`params.grupo_base`), y después `user.provision`; «already exists» → re-aprovisiona y `sin_cambios` solo si el usuario está ligado a un directorio (si es cuenta local, error); `consultar` con `user.get`; `revocar` con `user.get` y `user.delete`.
 
 ## `params` del tipo `ssh` (FNC-052)
 Esquema cerrado: una clave desconocida → `422` con `fields.params.<campo>`.
@@ -292,3 +292,4 @@ Orden: `created_at` descendente. Respuesta paginada de `Job` (sin `attempts`).
 | 1.7 | 2026-11-26 | FNC-215: asociar a un destino con accesos vigentes exige `confirmar: true` (`409 plataforma_destino_con_accesos` con `accesos_vigentes`); la auditoría `conector_asociado` guarda `accesos_vigentes_destino`; la baja de una plataforma emite `conector_desasociado`. Aditivo |
 | 1.8 | 2026-12-01 | FNC-222 (dueño): el tipo `api` admite `por_nivel` y las marcas `{usuario}` (uid de LDAP), `{nivel.campo}` y `{capturado.nombre}`; `evaluar` (error en el JSON, `error_sin_cambios`, `ausente_si_vacio`), pasos encadenados (≤ 3) con `capturar` y `si_falta_captura`; motivo `respuesta_no_valida`; ejemplo de Zabbix 7.2. Aditivo: los `params` anteriores no cambian |
 | 1.9 | 2026-12-01 | FNC-224 (dueño): conectores en código (`conectores/conectores.yaml` + módulos Python vinculados por la clave de grupo de la plataforma); manda el YAML y, si la plataforma no está, el de la base de datos; `flask conectores validar|probar`; motivo `conector_mal_configurado`; `conectores/zabbix.py`. Aditivo: sin cambios en endpoints |
+| 1.10 | 2026-12-02 | FNC-227 (dueño): el script de Zabbix ya no usa `por_nivel`; crea y aprovisiona (`user.provision`) para que Zabbix aplique su mapeo de `app-zabbix-users`/`-admins`. FNC-226: `flask conectores validar` marca entradas activas sin plataforma. Sin cambios en endpoints |

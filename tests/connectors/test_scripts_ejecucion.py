@@ -77,7 +77,8 @@ def operacion(escena, nombre):
 
 def test_el_yaml_manda_sobre_la_base_de_datos(escena):
     escena.declarar(yaml_de_la_escena())
-    escena.transporte.respuestas = [resultado_rpc({'userids': ['5']})]
+    escena.transporte.respuestas = [resultado_rpc({'userids': ['5']}),
+                                    resultado_rpc({'userids': ['5']})]
     resultado = ProveedorConector().otorgar(operacion(escena, 'otorgar'))
     assert resultado.resultado == RESULTADO_EXITOSO
     assert escena.transporte.llamadas[0]['cuerpo']['method'] == 'user.create'
