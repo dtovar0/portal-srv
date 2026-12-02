@@ -35,9 +35,16 @@ def nombre_en_uso(nombre, excepto_id=None):
 def conector_disponible(plataforma):
     """`True` si la plataforma tiene una configuración de conector activa de un
     tipo registrado (lo que el ejecutor puede usar). Desde FNC-196 el conector
-    es un paso adicional a los grupos: no depende de `integration_type`."""
+    es un paso adicional a los grupos: no depende de `integration_type`.
+    Si `conectores/conectores.yaml` declara la plataforma (FNC-224), solo
+    cuenta su `activo`; si no, la configuración de la base de datos."""
     if plataforma is None:
         return False
+    # Import diferido: el catálogo importa `platforms.grupos`.
+    from app.modules.connectors.scripts_catalogo import entrada_en_codigo
+    entrada = entrada_en_codigo(plataforma)
+    if entrada is not None:  # FNC-224: el YAML manda (activo o no)
+        return entrada.activo
     configuracion = configuracion_de(getattr(plataforma, 'id', None))
     return bool(configuracion and configuracion.active
                 and obtener_tipo(configuracion.type) is not None)

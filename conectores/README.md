@@ -1,0 +1,69 @@
+# Conectores en código
+
+Cada plataforma que, además de su grupo del directorio, necesita un alta o una baja en otro sistema declara su conector en `conectores.yaml` y lo implementa como un **módulo Python** de esta carpeta. No se aceptan scripts de shell ni procesos externos.
+
+## Archivos
+
+| Archivo | Para qué |
+|---|---|
+| `conectores.yaml` | Una entrada por plataforma (esquema cerrado; instrucciones en sus comentarios) |
+| `<script>.py` | Módulo con `otorgar`, `revocar`, `consultar` y, opcional, `validar_params` |
+| `zabbix.py` | Ejemplo: usuarios de Zabbix 7.2 por JSON-RPC |
+
+Ruta del YAML: `CONNECTOR_SCRIPTS_FILE` (por omisión `conectores/conectores.yaml`). Los scripts siempre salen de esta carpeta.
+
+## Vínculo con la plataforma
+
+La clave del YAML es la de la plataforma en su grupo (`app-{clave}-{nivel}`), de `identificador(nombre)` en `app/modules/platforms/grupos.py`: minúsculas, sin acentos, `-` entre palabras.
+
+## Interfaz del script
+
+```python
+def validar_params(params): ...   # opcional → {campo: mensaje}; vacío si es válido
+def otorgar(ctx): ...             # da el acceso; ya estaba = sin_cambios
+def revocar(ctx): ...             # quita el acceso; ya no estaba = sin_cambios
+def consultar(ctx): ...           # sin cambios; presente=True/False
+```
+
+Devuelven un `ResultadoProveedor` (`app.modules.provisioning.providers`):
+
+| Caso | Resultado |
+|---|---|
+| Éxito | `ResultadoProveedor(RESULTADO_EXITOSO)` |
+| Ya estaba así | `ResultadoProveedor(RESULTADO_SIN_CAMBIOS)` |
+| Consulta | `ResultadoProveedor(RESULTADO_EXITOSO, presente=True/False)` |
+| Falla que se reintenta | `transitorio(MOTIVO_...)` |
+| Falla que no | `permanente(MOTIVO_..., detalle)` |
+
+Los motivos son los `MOTIVO_*` de `saneo.py`. El `detalle` es texto fijo corto: **nunca** el cuerpo de la respuesta ni datos del tercero.
+
+## `ctx`
+
+| Miembro | Qué es |
+|---|---|
+| `ctx.cuenta` | Correo de la cuenta del portal |
+| `ctx.usuario` | uid de LDAP, buscado al pedirlo; sin uid termina la operación (nunca se usa el correo) |
+| `ctx.nivel` | `usuario` o `admin` |
+| `ctx.plataforma` | Clave de la plataforma |
+| `ctx.params` | Copia de `params` del YAML |
+| `ctx.credencial` | `.secreto` y `.usuario` (su `repr` los oculta; nunca se registra) |
+| `ctx.http.solicitar(metodo, ruta, cuerpo=, consulta=, auth='bearer'\|'basic'\|None, aceptar=())` | HTTPS atado al `destino` del YAML; devuelve `RespuestaScript(estado, datos)` |
+
+`ctx.http`: lista blanca de hosts, IP pública con DNS fijado, TLS verificado, sin redirecciones, respuesta de hasta 64 KB, tiempos de `CONNECTOR_TIMEOUT_SECONDS`, hasta 10 llamadas por operación. Un fallo de red, HTTP, JSON o de uid lanza `FalloDeConector` y la operación termina con su resultado: el script no lo captura. La `ruta` es fija (`[A-Za-z0-9._~/:-]`); lo variable va en `consulta` (se codifica) o en `cuerpo` (`json.dumps`, ASCII).
+
+## Regla: el script no abre conexiones por su cuenta
+
+Todo acceso a la red pasa por `ctx.http`. Se revisa antes de importar (`revisar_codigo`) y lo vigila una prueba:
+
+- Imports permitidos: `json`, `re`, `dataclasses`, `enum`, `collections`, `datetime`, `math`, y de `providers`, `saneo` y `tipos` solo `ResultadoProveedor`, `permanente`, `transitorio`, `MOTIVO_*` y `RESULTADO_*`. Nada de `socket`, `subprocess`, `requests`, `urllib`, `os`, `sys`, `importlib`.
+- Prohibido: `eval`, `exec`, `compile`, `open`, `__import__`, `getattr`/`setattr`, atributos que empiezan con `_`.
+- Es una barrera de revisión, no un *sandbox*: el script es código del repositorio y pasa por la revisión de cambios como cualquier otro.
+
+## Comandos
+
+- `flask conectores validar`: valida el YAML y los scripts; lista los problemas (salida 1 si hay).
+- `flask conectores probar <clave> --correo <correo>`: ejecuta `consultar` contra el destino real, sin modificar nada.
+
+## Errores
+
+Un error de configuración no detiene el portal: se registra en el log y esa plataforma queda sin conector; sus trabajos fallan con `conector_mal_configurado`. Si la plataforma no está en el YAML se usa el conector de la base de datos (compatibilidad).
