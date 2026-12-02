@@ -1,0 +1,12 @@
+# NetBox (FNC-231).
+
+# PENDIENTE: instalación y configuración de NetBox (paquetes, base de
+# datos, servicio, integración con LDAP/OIDC).
+
+- name: Nginx de NetBox
+  ansible.builtin.include_role:
+    name: nginx_vhost
+  vars:
+    vhost_nombre: "{{ netbox_nginx_conf }}"
+    vhost_plantilla: "{{ role_path }}/templates/nginx.conf.j2"
+  when: netbox_habilitado | bool

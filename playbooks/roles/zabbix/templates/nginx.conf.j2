@@ -1,0 +1,12 @@
+# Zabbix (FNC-231). PENDIENTE: pegar aquí el contenido actual de
+# /etc/nginx/conf.d/zabbix.conf y reemplazar los valores fijos por
+# variables ({{ zabbix_host }}, {{ zabbix_upstream }}). Sin IPs.
+server {
+    listen 80;
+    server_name {{ zabbix_host }};
+    location / {
+        proxy_pass {{ zabbix_upstream }};
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}

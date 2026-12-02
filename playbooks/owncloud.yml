@@ -1,0 +1,6 @@
+# ownCloud (FNC-231).
+- name: ownCloud
+  hosts: plataformas
+  become: true
+  roles:
+    - role: owncloud

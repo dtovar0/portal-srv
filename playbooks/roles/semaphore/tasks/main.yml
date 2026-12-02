@@ -1,0 +1,28 @@
+# Semaphore (FNC-231).
+
+- name: Carpeta de datos de Semaphore
+  ansible.builtin.file:
+    path: "{{ semaphore_datos }}"
+    state: directory
+    mode: "0750"
+  when: semaphore_habilitado | bool
+
+- name: Contenedor semaphore
+  community.docker.docker_container:
+    name: semaphore
+    image: "{{ semaphore_imagen }}"
+    restart_policy: unless-stopped
+    published_ports:
+      - "{{ bind_local }}:3010:3000"
+    volumes:
+      - "{{ semaphore_datos }}:/data"  # PENDIENTE: ruta interna real del contenedor
+    # PENDIENTE: variables de entorno; los secretos desde el vault.
+  when: semaphore_habilitado | bool
+
+- name: Nginx de Semaphore
+  ansible.builtin.include_role:
+    name: nginx_vhost
+  vars:
+    vhost_nombre: "{{ semaphore_nginx_conf }}"
+    vhost_plantilla: "{{ role_path }}/templates/nginx.conf.j2"
+  when: semaphore_habilitado | bool

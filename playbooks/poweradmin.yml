@@ -1,0 +1,6 @@
+# PowerAdmin (FNC-231).
+- name: PowerAdmin
+  hosts: plataformas
+  become: true
+  roles:
+    - role: poweradmin

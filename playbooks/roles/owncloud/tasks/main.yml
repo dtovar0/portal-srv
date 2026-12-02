@@ -1,0 +1,28 @@
+# ownCloud (FNC-231).
+
+- name: Carpeta de datos de ownCloud
+  ansible.builtin.file:
+    path: "{{ owncloud_datos }}"
+    state: directory
+    mode: "0750"
+  when: owncloud_habilitado | bool
+
+- name: Contenedor owncloud_server
+  community.docker.docker_container:
+    name: owncloud_server
+    image: "{{ owncloud_imagen }}"
+    restart_policy: unless-stopped
+    published_ports:
+      - "{{ bind_local }}:8090:8080"
+    volumes:
+      - "{{ owncloud_datos }}:/data"  # PENDIENTE: ruta interna real del contenedor
+    # PENDIENTE: variables de entorno; los secretos desde el vault.
+  when: owncloud_habilitado | bool
+
+- name: Nginx de ownCloud
+  ansible.builtin.include_role:
+    name: nginx_vhost
+  vars:
+    vhost_nombre: "{{ owncloud_nginx_conf }}"
+    vhost_plantilla: "{{ role_path }}/templates/nginx.conf.j2"
+  when: owncloud_habilitado | bool

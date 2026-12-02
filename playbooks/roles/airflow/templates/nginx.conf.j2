@@ -1,0 +1,12 @@
+# Airflow (FNC-231). PENDIENTE: pegar aquí el contenido actual de
+# /etc/nginx/conf.d/airflow.conf y reemplazar los valores fijos por
+# variables ({{ airflow_host }}, {{ airflow_upstream }}). Sin IPs.
+server {
+    listen 80;
+    server_name {{ airflow_host }};
+    location / {
+        proxy_pass {{ airflow_upstream }};
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}

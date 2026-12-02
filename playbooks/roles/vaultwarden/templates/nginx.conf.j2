@@ -1,0 +1,12 @@
+# Vaultwarden (FNC-231). PENDIENTE: pegar aquí el contenido actual de
+# /etc/nginx/conf.d/vaultwarden.conf y reemplazar los valores fijos por
+# variables ({{ vaultwarden_host }}, {{ vaultwarden_upstream }}). Sin IPs.
+server {
+    listen 80;
+    server_name {{ vaultwarden_host }};
+    location / {
+        proxy_pass {{ vaultwarden_upstream }};
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}

@@ -1,0 +1,8 @@
+# Oxidized (FNC-231). Sin secretos: van en el vault.
+oxidized_habilitado: true
+oxidized_nginx_conf: oxidized
+# Nombre de host público.
+oxidized_host: "oxidized.{{ dominio_base }}"
+oxidized_upstream: "http://localhost:8888"
+oxidized_datos: "{{ docker_datos_base }}/oxidized"  # PENDIENTE: confirmar ruta de volúmenes
+oxidized_imagen: "oxidized/oxidized:latest"  # PENDIENTE: fijar versión (hoy corre :latest)

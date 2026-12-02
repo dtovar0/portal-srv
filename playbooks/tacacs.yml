@@ -1,0 +1,6 @@
+# TACACS+ (FNC-231).
+- name: TACACS+
+  hosts: plataformas
+  become: true
+  roles:
+    - role: tacacs

@@ -1,0 +1,6 @@
+# Zabbix (FNC-231).
+- name: Zabbix
+  hosts: plataformas
+  become: true
+  roles:
+    - role: zabbix

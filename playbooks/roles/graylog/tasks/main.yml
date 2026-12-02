@@ -1,0 +1,12 @@
+# Graylog (FNC-231).
+
+# PENDIENTE: instalación y configuración de Graylog (paquetes, base de
+# datos, servicio, integración con LDAP/OIDC).
+
+- name: Nginx de Graylog
+  ansible.builtin.include_role:
+    name: nginx_vhost
+  vars:
+    vhost_nombre: "{{ graylog_nginx_conf }}"
+    vhost_plantilla: "{{ role_path }}/templates/nginx.conf.j2"
+  when: graylog_habilitado | bool

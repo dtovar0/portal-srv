@@ -1,0 +1,12 @@
+# Airflow (FNC-231).
+
+# PENDIENTE: instalación y configuración de Airflow (paquetes, base de
+# datos, servicio, integración con LDAP/OIDC).
+
+- name: Nginx de Airflow
+  ansible.builtin.include_role:
+    name: nginx_vhost
+  vars:
+    vhost_nombre: "{{ airflow_nginx_conf }}"
+    vhost_plantilla: "{{ role_path }}/templates/nginx.conf.j2"
+  when: airflow_habilitado | bool

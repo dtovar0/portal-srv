@@ -1,0 +1,4 @@
+# TACACS+ (FNC-231). Sin secretos: van en el vault.
+tacacs_habilitado: true
+tacacs_datos: "{{ docker_datos_base }}/tacacs"  # PENDIENTE: confirmar ruta de volúmenes
+tacacs_imagen: "infra-tacacs:local"  # imagen construida localmente: documentar su Dockerfile

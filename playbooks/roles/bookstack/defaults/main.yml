@@ -1,0 +1,6 @@
+# BookStack (FNC-231). Sin secretos: van en el vault.
+bookstack_habilitado: true
+bookstack_nginx_conf: bookstack
+# Nombre de host público.
+bookstack_host: "bookstack.{{ dominio_base }}"
+bookstack_upstream: "http://localhost:8080"  # PENDIENTE: puerto interno real
