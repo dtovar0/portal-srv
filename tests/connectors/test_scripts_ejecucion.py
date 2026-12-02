@@ -203,6 +203,22 @@ def test_cli_validar_lista_los_problemas(app, escena):
     assert 'no está en CONNECTOR_ALLOWED_HOSTS' in resultado.output
 
 
+def test_cli_validar_entrada_activa_sin_plataforma_es_problema(app, escena):
+    """FNC-226: una clave mal escrita (sin plataforma) no pasa en silencio."""
+    escena.declarar(yaml_de_la_escena() + yaml_de_la_escena(clave='zabix'))
+    resultado = cli(app, 'validar')
+    assert resultado.exit_code == 1
+    assert '[zabix] No hay ninguna plataforma con esta clave' in resultado.output
+    assert '[zabbix]' not in resultado.output
+
+
+def test_cli_validar_entrada_inactiva_sin_plataforma_solo_avisa(app, escena):
+    escena.declarar(yaml_de_la_escena() + yaml_de_la_escena(clave='zabix', activo='false'))
+    resultado = cli(app, 'validar')
+    assert resultado.exit_code == 0, resultado.output
+    assert '[zabix] Aviso: no hay ninguna plataforma con esta clave' in resultado.output
+
+
 def test_cli_validar_con_el_yaml_roto(app, escena):
     escena.declarar('zabbix: [sin cerrar')
     resultado = cli(app, 'validar')
