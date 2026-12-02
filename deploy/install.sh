@@ -184,12 +184,14 @@ fi
 # el código (este script, deploy/, plantillas, requirements, frontend, venv),
 # el siguiente `sudo install.sh` ejecutaría su código como root.
 # codigo_protegido PREFIJO UID: 0 si el prefijo y todo lo que contiene (salvo
-# .env y DATOS_SERVICIO) es de UID y sin escritura de grupo ni de otros, y sus
+# .env, conectores.yaml y DATOS_SERVICIO) es de UID y sin escritura de grupo ni
+# de otros, y sus
 # carpetas superiores son de root o de UID y sin esa escritura (salvo con
 # sticky bit). Si no, imprime la primera ruta que falla y devuelve 1.
 codigo_protegido() {
     local prefijo="$1" uid="$2" ruta d malo dueno modo
-    local poda=(-path "$prefijo/.env")
+    # conectores.yaml (FNC-229) es de la cuenta de servicio, como el .env.
+    local poda=(-path "$prefijo/.env" -o -path "$prefijo/conectores/conectores.yaml")
     for d in "${DATOS_SERVICIO[@]}"; do poda+=(-o -path "$prefijo/$d"); done
     if ! malo="$(find "$prefijo" -xdev \( "${poda[@]}" \) -prune -o \
             \( ! -uid "$uid" -o \( ! -type l -perm /022 \) \) -print -quit)"; then
@@ -613,6 +615,16 @@ if ! salida_motor="$(revisar_motor_bd "$PREFIX/.env")"; then
     die "DB_ENGINE debe ser mysql o postgresql fuera de desarrollo (ver deploy/README.md)."
 fi
 printf '%s\n' "$salida_motor" | sed 's/^/    /'
+# Conectores en código (FNC-229): el archivo real se crea desde la plantilla solo
+# si no existe, 600 de la cuenta de servicio; nunca se pisa uno existente.
+# shellcheck source=deploy/conectores_conf.sh
+. "$PREFIX/deploy/conectores_conf.sh"
+estado_conectores="$(preparar_conectores_yaml "$PREFIX" "$SVC_USER" "$SVC_GROUP")" \
+    || die "no se pudo crear conectores/conectores.yaml desde la plantilla."
+case "$estado_conectores" in
+    creado) note "conectores/conectores.yaml creado desde la plantilla (600); llenar sus credenciales" ;;
+    existente) note "conectores/conectores.yaml existente: no se toca" ;;
+esac
 # El código sigue de root (SEG-1): la cuenta solo recibe sus datos y registros.
 entregar_datos_a_servicio "$PREFIX" "$LOGDIR" "$SVC_USER" "$SVC_GROUP" "${DATOS_SERVICIO[@]}" \
     || die "no se pudieron entregar los datos a $SVC_USER; ver el mensaje anterior."

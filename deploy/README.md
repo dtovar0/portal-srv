@@ -104,6 +104,14 @@ sudo /opt/portal/deploy/install.sh --actualizar
 - Dueño y permisos se aplican sobre el archivo ya abierto sin seguir enlaces (`O_NOFOLLOW` + `fchown`/`fchmod`).
 - Prueba: `pytest tests/deploy/test_env_seguro_sh.py`.
 
+### `conectores/conectores.yaml` (FNC-229)
+
+- Es el archivo **real** de los conectores en código, con las credenciales; no se versiona. La plantilla es `conectores/conectores.example.yaml`.
+- El instalador lo crea copiando la plantilla **solo si no existe** (nunca pisa uno existente ni toca un enlace), con dueño la cuenta de servicio y permisos 600; después hay que llenar sus credenciales.
+- El chequeo de propiedad del código (`codigo_protegido`) lo exceptúa, como al `.env`.
+- Tras actualizar desde una versión anterior, si el archivo no existe, crearlo desde la plantilla y pasar la referencia o los valores de cada conector.
+- Prueba: `pytest tests/deploy/test_conectores_conf_sh.py`.
+
 ### Reinstalación limpia (`--force`)
 
 - **Cuándo:** una instalación previa del mismo nombre quedó a medias o mal (unidades rotas, `venv` o build corruptos).

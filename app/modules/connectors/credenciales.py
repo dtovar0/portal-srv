@@ -69,7 +69,7 @@ class GestorNoConfigurado(ErrorDeCredencial):
 @dataclass(frozen=True)
 class Credencial:
     secreto: str = field(repr=False)
-    usuario: str | None = None
+    usuario: str | None = field(default=None, repr=False)
 
     def __str__(self):
         return repr(self)

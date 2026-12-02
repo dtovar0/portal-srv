@@ -32,6 +32,8 @@ GIT_ADD = re.compile(r"(?m)(?:^|[;&|(])\s*git(?:\s+-C\s+\S+)?\s+add\b([^;&|\n]*)
 ARCHIVO_SECRETO = re.compile(
     r"(^|/)(\.env(\.[\w-]+)?|id_rsa\w*|id_ed25519\w*|key\.properties|secret\.key|credentials[\w.-]*|"
     r"service-account[\w.-]*\.json|google-services\.json|GoogleService-Info\.plist)$"
+    # FNC-229: el YAML real de los conectores lleva credenciales; solo se versiona la plantilla.
+    r"|(^|/)conectores/conectores\.(?!example\.)[\w.~-]*$"
     r"|\.(pem|key|p12|pfx|jks|keystore|sqlite3?|db|dump)$", re.I)
 
 
