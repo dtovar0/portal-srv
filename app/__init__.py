@@ -190,6 +190,9 @@ def _registrar_cli_y_manejadores(app):
     # Altas por CLI y migración de LDAP: `flask alta ...` (FNC-182).
     from app.modules.alta.cli import alta_cli
     app.cli.add_command(alta_cli)
+    # Conectores en código: `flask conectores validar|probar` (FNC-224).
+    from app.modules.connectors.cli import conectores_cli
+    app.cli.add_command(conectores_cli)
     # El resultado de cada trabajo actualiza el acceso otorgado (FNC-054).
     from app.modules.access.manejadores import registrar as registrar_accesos
     registrar_accesos()

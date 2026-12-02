@@ -55,6 +55,7 @@ MOTIVO_PERSONA_AMBIGUA = 'persona_ambigua'
 # Conectores (FNC-050).
 MOTIVO_CONSULTA_NO_DISPONIBLE = 'consulta_no_disponible'
 MOTIVO_HOST_NO_AUTORIZADO = 'host_no_autorizado'
+MOTIVO_CONECTOR_MAL_CONFIGURADO = 'conector_mal_configurado'
 MOTIVO_CREDENCIAL_NO_ENCONTRADA = 'credencial_no_encontrada'
 MOTIVO_GESTOR_NO_DISPONIBLE = 'gestor_no_disponible'
 MOTIVO_GESTOR_NO_CONFIGURADO = 'gestor_no_configurado'
@@ -92,6 +93,7 @@ MENSAJES = {
     MOTIVO_PERSONA_AMBIGUA: 'El correo corresponde a más de una persona en el directorio.',
     MOTIVO_CONSULTA_NO_DISPONIBLE: 'El conector no permite consultar el acceso.',
     MOTIVO_HOST_NO_AUTORIZADO: 'El host del conector no está autorizado.',
+    MOTIVO_CONECTOR_MAL_CONFIGURADO: 'El conector de la plataforma está mal configurado en conectores.yaml.',
     MOTIVO_CREDENCIAL_NO_ENCONTRADA: 'La credencial del conector no existe en el gestor de secretos.',
     MOTIVO_GESTOR_NO_DISPONIBLE: 'El gestor de secretos no respondió.',
     MOTIVO_GESTOR_NO_CONFIGURADO: 'El gestor de secretos no está configurado.',

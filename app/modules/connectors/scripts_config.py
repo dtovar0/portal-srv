@@ -1,0 +1,256 @@
+"""Lectura y validación de `conectores/conectores.yaml` (FNC-224).
+
+Los conectores en código se declaran en un YAML del repositorio y cada uno
+apunta a un módulo Python de `conectores/`. Este módulo solo lee y valida la
+**estructura**; importar el script y llamar a su `validar_params` es de
+`scripts_cargador.py`.
+
+- Esquema cerrado: una clave desconocida es un error. Se lee con
+  `yaml.safe_load` (nunca `yaml.load`) y una clave repetida es un error (el
+  YAML común se quedaría en silencio con la última); no se aceptan etiquetas
+  de objetos Python.
+- Clave de la plataforma: la misma que usa su grupo del directorio,
+  `identificador(nombre)` de `platforms/grupos.py` (`app-{plataforma}-{nivel}`,
+  FNC-196). La clave del YAML debe estar ya en esa forma canónica.
+- `destino`: nombre de host de `CONNECTOR_ALLOWED_HOSTS` (nunca IP);
+  `credencial`: referencia del gestor de secretos con las mismas reglas que la
+  del conector de la base de datos (nunca el valor).
+- Una entrada `activo: false` solo se valida en su estructura: sirve de
+  ejemplo con valores de relleno (host y parámetros no se comprueban).
+- Un problema en una entrada nunca detiene a las demás ni al portal: se
+  devuelve en la lectura y quien llama lo registra.
+- Ruta del archivo: `CONNECTOR_SCRIPTS_FILE` (por omisión
+  `conectores/conectores.yaml`, relativa a la raíz del repositorio). Sin
+  archivo no hay conectores en código; si la variable apunta a uno que no
+  existe, es un problema general.
+"""
+import os
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+
+from app.modules.connectors.configuracion import (ErrorConfiguracionConectores,
+                                                  cargar_configuracion,
+                                                  host_permitido,
+                                                  normalizar_host)
+from app.modules.connectors.credenciales import (referencia_reservada,
+                                                 referencia_valida,
+                                                 referencias_en_conflicto)
+from app.modules.connectors.tipos import LARGO_NOMBRE, LARGO_REFERENCIA
+from app.modules.connectors.validacion import (PATRON_REFERENCIA,
+                                               PROFUNDIDAD_MAXIMA_PARAMS,
+                                               _claves_sensibles,
+                                               _DemasiadoProfundo)
+from app.modules.platforms.grupos import identificador
+
+VAR_ARCHIVO = 'CONNECTOR_SCRIPTS_FILE'
+RAIZ_PROYECTO = Path(__file__).resolve().parents[3]
+NOMBRE_CARPETA = 'conectores'
+CARPETA_SCRIPTS = RAIZ_PROYECTO / NOMBRE_CARPETA
+ARCHIVO_POR_OMISION = f'{NOMBRE_CARPETA}/conectores.yaml'
+# Un YAML de conectores es corto; más que esto no es el archivo esperado.
+TAMANO_MAXIMO_BYTES = 262144
+
+CAMPOS = ('script', 'destino', 'credencial', 'activo', 'params')
+OBLIGATORIOS = ('script', 'destino', 'credencial')
+# Módulo de `conectores/`: sin puntos ni barras, así no sale de la carpeta.
+PATRON_SCRIPT = re.compile(r'[a-z][a-z0-9_]{0,39}')
+PUERTO_HTTPS = 443
+
+
+@dataclass(frozen=True)
+class Definicion:
+    """Una entrada ya validada."""
+
+    clave: str
+    script: str
+    destino: str
+    credencial: str
+    params: dict = field(default_factory=dict)
+    puerto: int = PUERTO_HTTPS
+
+
+@dataclass(frozen=True)
+class EntradaLeida:
+    """`definicion` es `None` si la entrada tiene problemas; `activo` indica si
+    la plataforma debe usarla (una entrada rota y no declarada inactiva cuenta
+    como activa: falla a la vista en lugar de ignorarse)."""
+
+    clave: str
+    activo: bool
+    definicion: Definicion | None
+    problemas: tuple = ()
+
+
+@dataclass(frozen=True)
+class Lectura:
+    entradas: dict
+    problemas_generales: tuple = ()
+
+
+def _con_claves_repetidas(nodo, vistos=None):
+    """`True` si algún objeto del YAML repite una clave (`safe_load` se
+    quedaría en silencio con la última)."""
+    vistos = set() if vistos is None else vistos
+    if id(nodo) in vistos:
+        return False
+    vistos.add(id(nodo))
+    if isinstance(nodo, yaml.MappingNode):
+        claves = [(k.tag, k.value) for k, _ in nodo.value
+                  if isinstance(k, yaml.ScalarNode)]
+        if len(claves) != len(set(claves)):
+            return True
+        return any(_con_claves_repetidas(h, vistos)
+                   for par in nodo.value for h in par)
+    if isinstance(nodo, yaml.SequenceNode):
+        return any(_con_claves_repetidas(h, vistos) for h in nodo.value)
+    return False
+
+
+def ruta_del_archivo(entorno=None):
+    """`(ruta, explicita)` del YAML según `CONNECTOR_SCRIPTS_FILE`."""
+    entorno = os.environ if entorno is None else entorno
+    texto = (entorno.get(VAR_ARCHIVO) or '').strip()
+    ruta = Path(texto or ARCHIVO_POR_OMISION)
+    if not ruta.is_absolute():
+        ruta = RAIZ_PROYECTO / ruta
+    return ruta, bool(texto)
+
+
+def _leer_yaml(ruta, explicita):
+    """`(datos, problema_general)`; un archivo ausente por omisión es vacío."""
+    try:
+        if not ruta.is_file():
+            if explicita:
+                return {}, f'No existe el archivo de conectores ({VAR_ARCHIVO}).'
+            return {}, None
+        if ruta.stat().st_size > TAMANO_MAXIMO_BYTES:
+            return {}, 'El archivo de conectores es demasiado grande.'
+        texto = ruta.read_text(encoding='utf-8')
+        if _con_claves_repetidas(yaml.compose(texto, Loader=yaml.SafeLoader)):
+            return {}, 'El archivo de conectores repite una clave.'
+        datos = yaml.safe_load(texto)
+    except (OSError, UnicodeDecodeError):
+        return {}, 'No se pudo leer el archivo de conectores.'
+    except yaml.YAMLError as exc:
+        linea = getattr(getattr(exc, 'problem_mark', None), 'line', None)
+        donde = f' (línea {linea + 1})' if linea is not None else ''
+        return {}, f'El archivo de conectores no es un YAML válido{donde}.'
+    if datos is None:
+        return {}, None
+    if not isinstance(datos, dict):
+        return {}, ('El archivo de conectores debe ser un objeto con una '
+                    'entrada por plataforma.')
+    return datos, None
+
+
+def _problema_referencia(referencia, entorno):
+    if (not isinstance(referencia, str) or len(referencia) > LARGO_REFERENCIA
+            or not PATRON_REFERENCIA.fullmatch(referencia)
+            or not referencia_valida(referencia)):
+        return ('`credencial` debe ser la referencia del ítem en el gestor de '
+                f'secretos (máximo {LARGO_REFERENCIA} caracteres), nunca el '
+                'valor.')
+    if referencia_reservada(referencia, entorno):
+        return '`credencial` está reservada para el directorio.'
+    return None
+
+
+def _problemas_params(params):
+    if not isinstance(params, dict):
+        return ['`params` debe ser un objeto.']
+    try:
+        sensibles = _claves_sensibles(params)
+    except _DemasiadoProfundo:
+        return [f'`params` tiene más de {PROFUNDIDAD_MAXIMA_PARAMS} niveles.']
+    return [f'`params.{ruta}` parece un secreto: no lo pongas aquí.'
+            for ruta in sensibles]
+
+
+def _problemas_entrada(clave, datos, entorno, cfg):
+    """`(problemas, definicion, activo)` de una entrada."""
+    problemas = []
+    if (not isinstance(clave, str) or not clave
+            or len(clave) > LARGO_NOMBRE or identificador(clave) != clave):
+        problemas.append('La clave debe ser la de la plataforma tal como se '
+                         'usa en su grupo (minúsculas, dígitos y "-"; '
+                         'p. ej. `contabilidad-general`).')
+    if not isinstance(datos, dict):
+        problemas.append('La entrada debe ser un objeto.')
+        return problemas, None, True
+    for campo in datos:
+        if campo not in CAMPOS:
+            problemas.append(f'Campo no admitido: `{campo}`.')
+    for campo in OBLIGATORIOS:
+        if campo not in datos:
+            problemas.append(f'Falta `{campo}`.')
+    activo = datos.get('activo', False)
+    if not isinstance(activo, bool):
+        problemas.append('`activo` debe ser verdadero o falso.')
+        activo = True
+    script = datos.get('script')
+    if 'script' in datos and (not isinstance(script, str)
+                              or not PATRON_SCRIPT.fullmatch(script)):
+        problemas.append('`script` debe ser el nombre de un módulo de '
+                         f'`{NOMBRE_CARPETA}/` (minúsculas, dígitos y "_", '
+                         'sin puntos ni "/").')
+    host = normalizar_host(datos.get('destino'))
+    if 'destino' in datos and host is None:
+        problemas.append('`destino` debe ser un nombre de host (nunca una IP '
+                         'ni una URL).')
+    elif host is not None and activo and not host_permitido(host, cfg):
+        problemas.append('`destino` no está en CONNECTOR_ALLOWED_HOSTS.')
+    if 'credencial' in datos:
+        mensaje = _problema_referencia(datos['credencial'], entorno)
+        if mensaje:
+            problemas.append(mensaje)
+    params = datos.get('params', {})
+    problemas.extend(_problemas_params(params))
+    if problemas:
+        return problemas, None, activo
+    return problemas, Definicion(clave=clave, script=script, destino=host,
+                                 credencial=datos['credencial'],
+                                 params=params), activo
+
+
+def _conflictos_de_credencial(entradas):
+    """Agrega un problema a las entradas cuyas referencias dan la misma
+    variable de dev que la de otra entrada (B3 de FNC-050)."""
+    referencias = {e.definicion.credencial for e in entradas.values()
+                   if e.definicion}
+    for clave, entrada in list(entradas.items()):
+        if not entrada.definicion:
+            continue
+        otras = referencias_en_conflicto(entrada.definicion.credencial,
+                                         referencias)
+        if otras:
+            entradas[clave] = EntradaLeida(
+                clave, entrada.activo, None, entrada.problemas + (
+                    '`credencial` equivale a la de otra entrada; usa la misma '
+                    'o una distinta.',))
+
+
+def leer_definiciones(ruta=None, entorno=None):
+    """`Lectura` del YAML: entradas por clave y problemas generales."""
+    entorno = os.environ if entorno is None else entorno
+    explicita = True
+    if ruta is None:
+        ruta, explicita = ruta_del_archivo(entorno)
+    datos, general = _leer_yaml(Path(ruta), explicita)
+    if general:
+        return Lectura({}, (general,))
+    try:
+        cfg = cargar_configuracion(entorno)
+    except ErrorConfiguracionConectores:
+        return Lectura({}, ('La configuración CONNECTOR_* no es válida.',))
+    entradas = {}
+    for clave, valores in datos.items():
+        problemas, definicion, activo = _problemas_entrada(
+            clave, valores, entorno, cfg)
+        nombre = clave if isinstance(clave, str) else repr(clave)[:LARGO_NOMBRE]
+        entradas[nombre] = EntradaLeida(nombre, activo, definicion,
+                                        tuple(problemas))
+    _conflictos_de_credencial(entradas)
+    return Lectura(entradas)

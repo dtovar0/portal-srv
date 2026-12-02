@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 |---|---|
-| Versión | 1.8 (2026-12-01) |
-| Proveedor | backend (FNC-051, FNC-222, FNC-052, FNC-061, FNC-062; base FNC-049, FNC-050) |
+| Versión | 1.9 (2026-12-01) |
+| Proveedor | backend (FNC-051, FNC-222, FNC-224, FNC-052, FNC-061, FNC-062; base FNC-049, FNC-050) |
 | Consumidores | web (FNC-069; pantallas DIS-022, DIS-018, DIS-140; DIS-167 para los parámetros de 1.8) |
 | Solicitudes | — |
 
@@ -158,6 +158,20 @@ Referencia de credencial `pokemon/zabbix-api` (token de API en el gestor; `Autho
 ```
 El host (p. ej. `zabbix.ejemplo.local`) va en `host` del conector y debe estar en `CONNECTOR_ALLOWED_HOSTS`.
 
+## Conectores en código (v1.9, FNC-224)
+Decisión del dueño (2026-12-01): los conectores se configuran en el **repositorio**, no desde la web. La API, la tabla `platform_connectors` y los tipos `api`/`ssh`/`bd` siguen existiendo por compatibilidad (la pantalla la retira DIS-169); **no cambia ningún endpoint ni respuesta**.
+
+- Fuente: `conectores/conectores.yaml` (ruta en `CONNECTOR_SCRIPTS_FILE`, por omisión `conectores/conectores.yaml`) y un módulo Python por conector, `conectores/<script>.py`, con `otorgar(ctx)`, `revocar(ctx)`, `consultar(ctx)` y, opcional, `validar_params(params)`. Interfaz y reglas: `conectores/README.md`.
+- Vínculo: la clave de cada entrada es la de la plataforma en su grupo del directorio, `identificador(nombre)` de `platforms/grupos.py` (`cn=app-{plataforma}-{nivel}`, FNC-196); la misma función, sin otra derivación.
+- Esquema cerrado (clave desconocida o repetida = error): `script` (módulo de `conectores/`, `[a-z][a-z0-9_]*`, sin `.` ni `/`), `destino` (host de `CONNECTOR_ALLOWED_HOSTS`, nunca IP), `credencial` (referencia del gestor con las reglas de `credential_ref`; nunca el valor), `activo` (por omisión `false`), `params` (libre por script, sin claves de secreto; lo valida el script).
+- Precedencia al ejecutar (`provider.py`): si la plataforma **está en el YAML**, manda el YAML (inactiva → `conector_no_disponible`; con problemas → permanente `conector_mal_configurado`); si **no está**, se usa el conector de la base de datos. Grupo LDAP primero y conector después, reintentos, bitácora, aviso de fallo y saneo no cambian. `conector_disponible` sigue la misma regla.
+- Un error de configuración (YAML, entrada, script o `validar_params`) **no detiene el arranque**: se registra en el log y esa plataforma queda sin conector. Una entrada `activo: false` solo valida su estructura (sirve de ejemplo con valores de relleno).
+- Seguridad: el script recibe un `ctx` con `cuenta`, `usuario` (uid de LDAP perezoso), `nivel`, `plataforma`, `params`, `credencial` (su `repr` la oculta) y un cliente HTTPS atado al `destino` (lista blanca revalidada al ejecutar, IP pública, DNS fijado, TLS, sin redirecciones, respuesta ≤ 64 KiB, ≤ 10 llamadas, codificación de `api_http`). No se aceptan scripts de shell ni procesos externos; el código del script se revisa antes de importarlo (imports de lista cerrada, sin `eval`/`open`/`getattr`/atributos privados) y una prueba lo vigila.
+- Vínculo seguro: solo el superadmin crea o renombra una plataforma con un nombre cuya clave está en el YAML (`422 fields.name`); si dos plataformas dan la misma clave, ninguna usa el conector (`conector_mal_configurado`).
+- Comandos: `flask conectores validar` (lista los problemas; salida 1 si hay) y `flask conectores probar <clave> --correo <correo>` (`consultar` real, sin cambios; sustituye el botón «Probar»).
+- Motivo nuevo en la bitácora (mensaje genérico): `conector_mal_configurado`.
+- Zabbix 7.2: `conectores/zabbix.py` (POST `/api_jsonrpc.php`, `Authorization: Bearer`; error JSON-RPC con HTTP 200 → error; «already exists» → `sin_cambios` solo si el usuario tiene el rol y el grupo del nivel (si no, error); `user.create` sin contraseña con `roleid` y `usrgrps` de `params.por_nivel`; `consultar` con `user.get`; `revocar` con `user.get` y `user.delete`).
+
 ## `params` del tipo `ssh` (FNC-052)
 Esquema cerrado: una clave desconocida → `422` con `fields.params.<campo>`.
 | Campo | Tipo | Obligatorio | Regla |
@@ -277,3 +291,4 @@ Orden: `created_at` descendente. Respuesta paginada de `Job` (sin `attempts`).
 | 1.6 | 2026-11-26 | FNC-213 (dueño): conectores independientes. `GET/POST /connectors`, `GET/PUT/DELETE /connectors/<id>`, `PUT/DELETE /connectors/<id>/platform` (asociar/desasociar), `POST /connectors/<id>/test`; campo `name`; errores `plataforma_con_conector` y `conector_sin_plataforma`; borrar una plataforma desasocia su conector. Rutas por plataforma conservadas |
 | 1.7 | 2026-11-26 | FNC-215: asociar a un destino con accesos vigentes exige `confirmar: true` (`409 plataforma_destino_con_accesos` con `accesos_vigentes`); la auditoría `conector_asociado` guarda `accesos_vigentes_destino`; la baja de una plataforma emite `conector_desasociado`. Aditivo |
 | 1.8 | 2026-12-01 | FNC-222 (dueño): el tipo `api` admite `por_nivel` y las marcas `{usuario}` (uid de LDAP), `{nivel.campo}` y `{capturado.nombre}`; `evaluar` (error en el JSON, `error_sin_cambios`, `ausente_si_vacio`), pasos encadenados (≤ 3) con `capturar` y `si_falta_captura`; motivo `respuesta_no_valida`; ejemplo de Zabbix 7.2. Aditivo: los `params` anteriores no cambian |
+| 1.9 | 2026-12-01 | FNC-224 (dueño): conectores en código (`conectores/conectores.yaml` + módulos Python vinculados por la clave de grupo de la plataforma); manda el YAML y, si la plataforma no está, el de la base de datos; `flask conectores validar|probar`; motivo `conector_mal_configurado`; `conectores/zabbix.py`. Aditivo: sin cambios en endpoints |

@@ -114,6 +114,26 @@ def _area_en_alcance(area_id):
     return area
 
 
+MENSAJE_NOMBRE_DE_CONECTOR = ('Ese nombre corresponde a un conector '
+                              'configurado en el código; elige otro.')
+
+
+def _nombre_de_conector_en_codigo(limpios, plataforma=None):
+    """Solo el superadmin pone a una plataforma un nombre cuya clave de grupo
+    es la de un conector de `conectores.yaml` (FNC-224): si no, un admin de
+    área tomaría el conector de otra plataforma renombrando la suya."""
+    if is_admin() or 'name' not in limpios:
+        return
+    # Import diferido: `connectors` importa `platforms.grupos`.
+    from app.modules.connectors.scripts_catalogo import claves_en_codigo
+    clave = grupos.identificador(limpios['name'])
+    if plataforma is not None and grupos.identificador(
+            plataforma.name) == clave:
+        return
+    if clave in claves_en_codigo():
+        raise Rechazo(validation_error({'name': MENSAJE_NOMBRE_DE_CONECTOR}))
+
+
 def _validar(datos, alta):
     limpios, errores = validar_campos(datos, alta=alta)
     if errores:
@@ -222,6 +242,7 @@ def create_platform():
         datos = _leer_cuerpo()
         area = _area_en_alcance(datos.get('area_id'))
         limpios = _validar(datos, alta=True)
+        _nombre_de_conector_en_codigo(limpios)
         configuracion, dns = _resolver_grupos(
             limpios['integration_type'], _dns_pedidos(limpios),
             limpios['name'], area)
@@ -330,6 +351,7 @@ def update_platform(platform_id):
         area = (_area_en_alcance(datos['area_id']) if cambia_area
                 else plataforma.area)
         limpios = _validar(datos, alta=False)
+        _nombre_de_conector_en_codigo(limpios, plataforma)
         cambio_grupos = _cambios_de_grupos(plataforma, limpios, area)
         if cambio_grupos and _grupos_movidos(plataforma):
             raise Rechazo(error_response(*GRUPOS_EN_INACTIVOS))

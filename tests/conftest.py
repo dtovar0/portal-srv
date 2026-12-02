@@ -68,6 +68,19 @@ def sin_servicios_externos(monkeypatch):
     monkeypatch.setattr(ldap_client, 'Connection', _bloqueado('LDAP'))
 
 
+@pytest.fixture(autouse=True)
+def sin_conectores_en_codigo(monkeypatch, tmp_path_factory):
+    """Las pruebas no leen `conectores/conectores.yaml` del repositorio: sin
+    esto, una plataforma llamada «Zabbix» tomaría su entrada (FNC-224)."""
+    from app.modules.connectors.scripts_catalogo import limpiar_catalogo
+    vacio = tmp_path_factory.mktemp('conectores') / 'conectores.yaml'
+    vacio.write_text('', encoding='utf-8')
+    monkeypatch.setenv('CONNECTOR_SCRIPTS_FILE', str(vacio))
+    limpiar_catalogo()
+    yield
+    limpiar_catalogo()
+
+
 @pytest.fixture
 def app(tmp_path):
     """App con configuración de pruebas y BD SQLite vacía en un archivo temporal.
