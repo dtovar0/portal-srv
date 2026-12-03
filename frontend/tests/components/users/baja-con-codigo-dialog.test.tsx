@@ -72,7 +72,7 @@ describe('BajaConCodigoDialog (DIS-172)', () => {
     const p = montar();
     fireEvent.change(campo(), { target: { value: 'K7M2QX' } });
     fireEvent.click(eliminar());
-    expect((await screen.findByRole('alert')).textContent).toBe('Código incorrecto.');
+    expect((await screen.findByText('Código incorrecto.')).textContent).toBe('Código incorrecto.');
     expect(campo().getAttribute('aria-invalid')).toBe('true');
     expect(p.onBaja).not.toHaveBeenCalled();
     expect(p.onError).not.toHaveBeenCalled();

@@ -23,7 +23,7 @@ import { TRAZOS, type NombreIcono } from '../icono-trazos';
 import { RegionDeAnuncios } from '../region-de-anuncios';
 import { Badge, ErrorNote, Spinner } from '../ui';
 import { useToast } from '../toast';
-import { describedBy, FieldErrorNote, FieldHint, focusFirstError } from './field-notes';
+import { describedBy, FieldHint, focusFirstError } from './field-notes';
 import { type IntegrationValue } from './platform-integration-fields';
 import {
   buildPayload, CLAVE_MAX, DESCRIPCION_MAX, NOMBRE_MAX, URL_MAX, proponerClave, validate, normalizarEnlaceDirecto,
@@ -136,7 +136,7 @@ export function PlatformForm({
   const claveEditable = !isEdit || isSuperadmin;
   // DIS-133: al editar una plataforma sin enlace, el interruptor nace encendido.
   const [omitirEnlace, setOmitirEnlace] = useState<boolean>(isEdit && !platform?.direct_link);
-  const opcionesValidacion = { enlaceObligatorio: !omitirEnlace };
+  const opcionesValidacion = { enlaceObligatorio: !omitirEnlace, esAlta: !isEdit };
   // El estado ya no se edita aquí (DIS-114): se conmuta con el badge de la tabla.
   // Al crear, el servidor la deja Activa; al editar no se envía, para no pisarlo.
   const estadoVista = platform?.status ?? 'Activo';
@@ -379,6 +379,7 @@ export function PlatformForm({
 
   return (
     <Modal
+      altoEstable="lg"
       title={platform ? 'Editar plataforma' : 'Nueva plataforma'}
       icon="plataformas"
       size="2xl"
@@ -501,7 +502,7 @@ export function PlatformForm({
         {paso === 1 ? (
           <div className="space-y-4">
             <div>
-              <Field label="Nombre">
+              <Field label="Nombre" error={fieldErrors.name} errorId={`${IDS.name}-error`}>
                 <TextInput
                   id={IDS.name}
                   value={form.name ?? ''}
@@ -524,11 +525,10 @@ export function PlatformForm({
                   {...describedBy([`${IDS.name}-error`, fieldErrors.name])}
                 />
               </Field>
-              <FieldErrorNote id={`${IDS.name}-error`} message={fieldErrors.name} />
             </div>
 
             <div>
-              <Field label="Clave">
+              <Field label="Clave" error={fieldErrors.clave} errorId={`${IDS.clave}-error`}>
                 <TextInput
                   id={IDS.clave}
                   value={form.clave ?? ''}
@@ -550,11 +550,10 @@ export function PlatformForm({
               <FieldHint id={`${IDS.clave}-ayuda`}>
                 {claveEditable ? AYUDA_CLAVE : `${AYUDA_CLAVE} Solo el superadmin puede cambiarla.`}
               </FieldHint>
-              <FieldErrorNote id={`${IDS.clave}-error`} message={fieldErrors.clave} />
             </div>
 
             <div>
-              <Field label="Descripción">
+              <Field label="Descripción" error={fieldErrors.description} errorId={`${IDS.description}-error`}>
                 <TextArea
                   id={IDS.description}
                   rows={2}
@@ -565,7 +564,6 @@ export function PlatformForm({
                   {...describedBy([`${IDS.description}-error`, fieldErrors.description])}
                 />
               </Field>
-              <FieldErrorNote id={`${IDS.description}-error`} message={fieldErrors.description} />
             </div>
 
             <Toggle
@@ -588,7 +586,7 @@ export function PlatformForm({
 
             {omitirEnlace ? null : (
               <div>
-                <Field label="Enlace">
+                <Field label="Enlace" error={fieldErrors.direct_link} errorId={`${IDS.direct_link}-error`}>
                   <TextInput
                     id={IDS.direct_link}
                     type="text"
@@ -616,7 +614,6 @@ export function PlatformForm({
                 <FieldHint id={`${IDS.direct_link}-hint`}>
                   Dirección https:// a la que lleva la tarjeta (se añade automáticamente si se omite).
                 </FieldHint>
-                <FieldErrorNote id={`${IDS.direct_link}-error`} message={fieldErrors.direct_link} />
               </div>
             )}
           </div>

@@ -15,8 +15,11 @@ export const URL_MAX = 255;
 /** Clave técnica (FNC-236): mismo patrón y largo que el backend. */
 export const CLAVE_MAX = 50;
 export const PATRON_CLAVE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+/** Texto del contrato `plataformas-integracion.md` 1.7 (`fields.clave`). */
 export const MENSAJE_CLAVE_INVALIDA =
-  'Usa minúsculas, números y guiones (sin guiones al inicio, al final ni repetidos).';
+  'Usa solo minúsculas, números y guiones (sin espacios, sin guion al inicio o al final ni dobles), hasta 50 caracteres.';
+/** DIS-173: alta con la clave vacía y un nombre del que no se puede proponer. */
+export const MENSAJE_CLAVE_SIN_ORIGEN = 'Escribe el nombre o una clave.';
 
 /** Propone la clave desde el nombre: minúsculas, sin acentos y con guiones. */
 export function proponerClave(nombre: string): string {
@@ -53,7 +56,7 @@ export const MENSAJE_ENLACE_OBLIGATORIO = 'Escribe el enlace o activa «Omitir e
 export function validate(
   form: PlatformInput,
   integration: IntegrationValue,
-  { enlaceObligatorio = false }: { enlaceObligatorio?: boolean } = {},
+  { enlaceObligatorio = false, esAlta = false }: { enlaceObligatorio?: boolean; esAlta?: boolean } = {},
 ) {
   const errors: Record<string, string> = {};
   const name = form.name?.trim() ?? '';
@@ -63,7 +66,9 @@ export function validate(
   if (!form.description?.trim()) errors.description = 'La descripción es obligatoria.';
   if (!form.area_id) errors.area_id = 'Selecciona un área.';
   const clave = form.clave?.trim() ?? '';
-  if (clave && (clave.length > CLAVE_MAX || !PATRON_CLAVE.test(clave))) {
+  if (!clave && esAlta && !proponerClave(name)) {
+    errors.clave = MENSAJE_CLAVE_SIN_ORIGEN;
+  } else if (clave && (clave.length > CLAVE_MAX || !PATRON_CLAVE.test(clave))) {
     errors.clave = clave.length > CLAVE_MAX
       ? `La clave no puede superar ${CLAVE_MAX} caracteres.`
       : MENSAJE_CLAVE_INVALIDA;

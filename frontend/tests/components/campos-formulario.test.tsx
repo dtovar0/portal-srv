@@ -137,7 +137,7 @@ describe('DIS-059: Componentes de formulario unificados', () => {
   });
 
   describe('Field y FieldErrorNote', () => {
-    it('Field reserva línea de error sin alterar la estructura', () => {
+    it('Field muestra el error como texto accesible (sr-only) sin ocupar altura (DIS-173)', () => {
       render(
         <Field label="Nombre" hint="Texto de ayuda" error="Nombre requerido" errorId="nombre-err">
           <TextInput />
@@ -147,7 +147,8 @@ describe('DIS-059: Componentes de formulario unificados', () => {
       expect(screen.getByText('Texto de ayuda')).toBeTruthy();
       const err = screen.getByText('Nombre requerido');
       expect(err.id).toBe('nombre-err');
-      expect(err.className).toContain('min-h-5');
+      expect(err.className).toContain('sr-only');
+      expect(err.className).not.toContain('min-h-5');
     });
 
     it('FieldErrorNote reserva línea de altura mínima para evitar saltos (CLS)', () => {
