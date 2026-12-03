@@ -21,10 +21,12 @@ from sqlalchemy.exc import IntegrityError
 
 from app import db
 from app.authz import (any_admin_required, area_admin_required, can_manage_area,
-                       is_area_admin, scoped_users)
+                       is_admin, is_area_admin, scoped_users)
 from app.modules.api.helpers import (AREA_DUPLICADA, AREA_SIN_ADMIN, CUERPO_INVALIDO,
-                                     NO_ENCONTRADO, error_response, is_id_list,
-                                     leer_cuerpo, validation_error)
+                                     NO_ENCONTRADO, SOLO_SUPERADMIN_SOLO_ADMIN,
+                                     error_response, is_id_list, leer_cuerpo,
+                                     validation_error)
+from app.modules.access.area_solo_admin import cerrar_para_no_admins
 from app.modules.areas import validacion
 from app.modules.areas.baja import conflicto_de_baja, desligar_auditoria
 from app.modules.audit.events import Evento
@@ -84,10 +86,10 @@ def _guardar():
 
 
 def _auditar(evento, area, status='success', area_id=None, antes=None,
-             despues=None):
+             despues=None, detalle=None):
     add_audit_log(evento, status=status, module=MODULO_AUDITORIA,
                   target=area.name, area_id=area_id, before=antes,
-                  after=despues, commit=False)
+                  after=despues, detail=detalle, commit=False)
 
 
 @areas_api_bp.route('/areas', methods=['POST'])
@@ -98,6 +100,9 @@ def create_area():
     valores, error = _entrada(es_alta=True)
     if error:
         return error
+    # FNC-235: solo el superadmin puede dejar un área «solo administradores».
+    if valores.get('solo_admin') and not is_admin():
+        return error_response(*SOLO_SUPERADMIN_SOLO_ADMIN)
 
     area = Area(
         name=valores['name'],
@@ -105,6 +110,7 @@ def create_area():
         icon=valores.get('icon', validacion.ICONO_POR_OMISION),
         color=valores.get('color', validacion.COLOR_POR_OMISION),
         status=valores.get('status', validacion.ESTADO_POR_OMISION),
+        solo_admin=valores.get('solo_admin', False),
     )
     # FNC-220: un área activa necesita admin; el admin de área que la crea
     # lo es desde el alta.
@@ -139,6 +145,9 @@ def update_area(area_id):
 
     if not valores:
         return jsonify({'status': 'success', 'area': area.to_dict()})
+    # FNC-235: el interruptor «solo administradores» es del superadmin.
+    if 'solo_admin' in valores and not is_admin():
+        return error_response(*SOLO_SUPERADMIN_SOLO_ADMIN)
     # FNC-220: no se activa un área inactiva sin admin de área.
     if (valores.get('status') == validacion.ESTADO_ACTIVO
             and area.status == ESTADO_INACTIVO and not area.admins):
@@ -149,8 +158,14 @@ def update_area(area_id):
     afectadas = [p for p in area.platforms if esta_activa(p)]
     for campo, valor in valores.items():
         setattr(area, campo, valor)
+    detalle = None
+    if valores.get('solo_admin'):
+        # Se activó: quien no administra el área pierde accesos y solicitudes.
+        accesos, solicitudes = cerrar_para_no_admins(area)
+        detalle = (f'Solo administradores activado: {accesos} acceso(s) '
+                   f'revocado(s) y {solicitudes} solicitud(es) cerrada(s).')
     _auditar(Evento.AREA_EDITADA, area, area_id=area.id, antes=antes,
-             despues=area.to_dict())
+             despues=area.to_dict(), detalle=detalle)
     # Área inactiva o reactivada: los grupos de sus plataformas se mueven a la
     # OU de inactivos o regresan (FNC-163; solo si la función está encendida).
     traslados = (traslado_grupos.conciliar(area.platforms)

@@ -16,6 +16,7 @@ from app.modules.access import consultas as consultas_accesos
 from app.modules.api.helpers import (CUERPO_INVALIDO, NO_ENCONTRADO,
                                      error_response, is_id_list, json_object)
 from app.modules.auth.models import User
+from app.modules.areas.visibilidad import areas_para_perfil
 from app.modules.core.models import Area, Platform
 from app.modules.platforms.validacion import url_segura
 from app.modules.users.serializacion import usuario_gestionado
@@ -105,7 +106,8 @@ def me():
         'responsiva_firmada': firmada,
         'responsiva_firmada_at': fecha_firma.isoformat() if fecha_firma else None,
         'responsiva_version': getattr(current_user, 'responsiva_version', '1.0') or '1.0',
-        'areas': [{'id': a.id, 'name': a.name} for a in (current_user.areas or [])],
+        'areas': [{'id': a.id, 'name': a.name}
+                  for a in areas_para_perfil(current_user, current_user.areas)],
         'managed_areas': [{'id': a.id, 'name': a.name}
                           for a in (current_user.managed_areas or [])],
         'permissions': {
@@ -153,7 +155,8 @@ def get_responsiva():
                 'level': g.level,
             })
 
-    areas_asignadas = [{'id': a.id, 'name': a.name} for a in (current_user.areas or [])]
+    areas_asignadas = [{'id': a.id, 'name': a.name}
+                       for a in areas_para_perfil(current_user, current_user.areas)]
 
     from app.modules.access.configuracion import responsiva_por_plataforma
 

@@ -14,6 +14,9 @@ class Area(db.Model):
     icon = db.Column(db.String(50), default='box')
     color = db.Column(db.String(100), default='#6366f1')
     status = db.Column(db.String(20), default='Activo')
+    # FNC-235: solo la ven y entran el superadmin y los admins de esta área.
+    solo_admin = db.Column(db.Boolean, nullable=False, default=False,
+                           server_default=db.false())
 
     @property
     def color_rgb(self):
@@ -36,7 +39,8 @@ class Area(db.Model):
             'description': self.description,
             'icon': self.icon,
             'color': self.color,
-            'status': self.status
+            'status': self.status,
+            'solo_admin': bool(self.solo_admin),
         }
 
 class Platform(db.Model):
