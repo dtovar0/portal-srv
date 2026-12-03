@@ -46,3 +46,35 @@ def test_decidir_portada_instalador_flag():
     res = ejecutar_bash('decidir_portada_instalador "si" "/tmp/inexistente.env"')
     assert res.stdout.strip() == "true"
 
+
+
+def _linea_de_install(nombre_funcion):
+    """Línea real de install.sh que calcula PORTADA_ESTADO (sin el `|| die`)."""
+    raiz = Path(__file__).resolve().parents[2]
+    for linea in (raiz / 'deploy' / 'install.sh').read_text().splitlines():
+        if linea.startswith('PORTADA_ESTADO=') and nombre_funcion in linea:
+            return linea.rstrip(' \\')
+    raise AssertionError('install.sh no calcula PORTADA_ESTADO')
+
+
+def _estado_de_install(tmp_path, contenido_env, opcion):
+    env_file = tmp_path / '.env'
+    env_file.write_text(contenido_env)
+    linea = _linea_de_install('portada_instalador')
+    res = ejecutar_bash(f'PREFIX="{tmp_path}"; PORTADA_OPCION="{opcion}"; '
+                        f'{linea}; echo "$PORTADA_ESTADO"')
+    return res.stdout.strip(), env_file.read_text()
+
+
+def test_install_respeta_portada_inactiva_del_env(tmp_path):
+    """Regresión 2026-12-03: install.sh pasaba los argumentos invertidos y
+    siempre anunciaba la portada ACTIVA."""
+    estado, _ = _estado_de_install(tmp_path, 'PORTADA_ACTIVA=false\n', '')
+    assert estado == 'false'
+
+
+def test_install_sin_portada_se_guarda_en_env(tmp_path):
+    """`--sin-portada` debe quedar en el .env: el build lee PORTADA_ACTIVA de ahí."""
+    estado, contenido = _estado_de_install(tmp_path, 'PORTADA_ACTIVA=true\n', 'false')
+    assert estado == 'false'
+    assert 'PORTADA_ACTIVA=false' in contenido

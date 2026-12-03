@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Versión | 3.4 (2026-12-01) |
+| Versión | 3.5 (2026-12-03) |
 | Proveedor | backend (FNC-064; cliente FNC-040, FNC-041; v2: FNC-138) |
 | Consumidores | web (FNC-069; pantalla DIS-019; v2: FNC-139) |
 | Solicitudes | — |
@@ -69,6 +69,7 @@ Lo lee el generador y la validación del formulario web (sin valores fijos en el
 |---|---|---|
 | 409 | `uid_duplicado` | Ese identificador ya existe en el directorio o en el portal. |
 | 409 | `correo_duplicado` | El correo ya está registrado. |
+| 409 | `usuario_con_historial` | `DELETE /users/<id>` (v3.5): El usuario tiene historial registrado (accesos, solicitudes u otros datos): desactívalo en lugar de eliminarlo. |
 | 422 | `validacion` | `fields.uid`: "Usa minúsculas, números, punto, guion o guion bajo." |
 | 422 | `validacion` | `fields.password` (v2): "Es obligatoria.", "Entre {min} y {max} caracteres.", "Falta al menos una mayúscula / minúscula / un número / un símbolo.", "Usa solo letras, números y los símbolos permitidos." |
 | 422 | `validacion` | `fields.password` (v2): "El directorio rechazó la contraseña por su política de seguridad." (rechazo de `ppolicy`; sin el texto del servidor; no se crea nada) |
@@ -131,3 +132,4 @@ Solo superadmin (resto: 401/403). Fuente única: variables `LDAP_*` (ADR-004); s
 | 3.2 | 2026-11-24 | FNC-190 (**aditivo**): `POST /users/<id>/rotar-contrasena`; el Send de toda entrega exige un código de 6 dígitos que llega en el mismo correo |
 | 3.3 | 2026-11-25 | FNC-206 (**aditivo**): `503 sin_permiso_en_directorio` cuando LDAP rechaza por permisos (alta de cuenta y rotación); antes `directorio_no_disponible`. `last_error` de la entrega puede ser `sin_permiso_en_directorio` (no se reintenta). Cliente sin cambios obligatorios: ya trata cualquier `503` como error |
 | 3.4 | 2026-12-01 | FNC-223: `GET /users` agrega `platforms` (accesos `activo` por cuenta, dentro del alcance) para la columna Plataformas de Gestión > Usuarios (DIS-168). Aditivo |
+| 3.5 | 2026-12-03 | FNC-234: `DELETE /users/<id>` responde `409 usuario_con_historial` si la cuenta tiene accesos, solicitudes u otros datos relacionados (antes 500). Cliente sin cambios: ya muestra el mensaje del error |

@@ -31,7 +31,7 @@ def _claves(motor):
 
 
 def _subir(motor, plataformas):
-    migrar(motor, command.upgrade, '0024')
+    migrar(motor, command.upgrade, '0025')
     _sembrar(motor, plataformas)
     migrar(motor, command.upgrade, '0026')
     return _claves(motor)
@@ -108,7 +108,7 @@ def _sembrar_otra(motor, pid, clave):
 
 def test_downgrade_quita_la_columna_y_vuelve_a_subir(motor_vacio):  # noqa: F811
     _subir(motor_vacio, [(1, 'ERP', None)])
-    migrar(motor_vacio, command.downgrade, '0024')
+    migrar(motor_vacio, command.downgrade, '0025')
     columnas = {c['name'] for c in inspect(motor_vacio).get_columns('platforms')}
     assert 'clave' not in columnas
     migrar(motor_vacio, command.upgrade, '0026')

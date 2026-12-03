@@ -20,7 +20,7 @@
 - Los DN guardados no cambian: los grupos del directorio siguen igual.
 - Usa `batch_alter_table` (SQLite recrea la tabla; PostgreSQL y MySQL alteran).
 - Las constantes van copiadas aquí (no se importan del código, que puede cambiar).
-- Al integrar con la 0025 (`areas.solo_admin`), `down_revision` pasa a `'0025'`.
+- Va después de la 0025 (`areas.solo_admin`, FNC-235).
 
 Revision ID: 0026
 Revises: 0025
@@ -36,7 +36,7 @@ import sqlalchemy as sa
 
 
 revision: str = '0026'
-down_revision: Union[str, Sequence[str], None] = '0024'  # 0025 al integrar
+down_revision: Union[str, Sequence[str], None] = '0025'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

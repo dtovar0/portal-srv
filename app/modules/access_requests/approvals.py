@@ -143,7 +143,8 @@ def _decidir(solicitud, actor, estado, motivo=None):
     return antes
 
 
-def _auditar(evento, solicitud, antes, detalle, acceso=None):
+def _auditar(evento, solicitud, antes, detalle, acceso=None,
+             como_sistema=False):
     plataforma, usuario = solicitud.platform, solicitud.requester
     add_audit_log(
         evento, status='success', module=MODULO_AUDITORIA, detail=detalle,
@@ -151,7 +152,8 @@ def _auditar(evento, solicitud, antes, detalle, acceso=None):
         area_id=plataforma.area_id, platform_id=plataforma.id,
         request_id=solicitud.id,
         grant_id=acceso.id if acceso is not None else None,
-        before=antes, after=estado_decidido(solicitud), commit=False)
+        before=antes, after=estado_decidido(solicitud), commit=False,
+        as_system=como_sistema)
 
 
 def aprobar(solicitud, actor):
@@ -181,3 +183,25 @@ def rechazar(solicitud, actor, motivo):
              f'Solicitud de nivel {solicitud.level} a '
              f'{solicitud.platform.name} rechazada.')
     return solicitud
+
+
+def cerrar_por_sistema(solicitud, motivo):
+    """`pendiente` → `rechazada` por el sistema (sin decisor), con `motivo`.
+
+    Lo usa el cierre de las solicitudes de un área que pasa a «solo admin»
+    (FNC-235). Sin commit; devuelve `False` si ya no estaba pendiente.
+    """
+    antes = estado_decidido(solicitud)
+    tomada = _tomar_pendiente(solicitud, {
+        PlatformAccessRequest.status: ESTADO_RECHAZADA,
+        PlatformAccessRequest.decided_by: None,
+        PlatformAccessRequest.decided_at: ahora(),
+        PlatformAccessRequest.rejection_reason: motivo,
+    })
+    if not tomada:
+        return False
+    _auditar(Evento.SOLICITUD_RECHAZADA, solicitud, antes,
+             f'Solicitud de nivel {solicitud.level} a '
+             f'{solicitud.platform.name} cerrada por el sistema.',
+             como_sistema=True)
+    return True

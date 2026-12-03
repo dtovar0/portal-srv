@@ -65,6 +65,7 @@ Tres roles (columna `users.role`, comparada en minúsculas):
 | `usuario` | Solo consulta las plataformas de las áreas asignadas en `user_areas`. |
 
 - **Alcance por fila:** `scoped_areas()`, `scoped_platforms()`, `scoped_users()` devuelven queries ya filtradas según el usuario.
+- **Áreas «solo admin» (FNC-235):** `areas/visibilidad.py` concentra la regla (`condicion_area_visible`, `puede_ver_area`, `areas_para_perfil`, `no_admin`); la usan `scoped_areas`, `scoped_platforms`, `access_requests/catalogo._consulta` y `/me`. Al activarla, `access/area_solo_admin.py` reutiliza `salida_de_area.revocar_por_salida` (motivo `area_solo_admin`) y `approvals.cerrar_por_sistema`.
 - **Mis plataformas (`scoped_platforms`, FNC-063, P4):** superadmin todas; admin de área las de sus áreas administradas más las de sus accesos `activo`; usuario solo las de sus accesos `activo`. Un acceso cuenta solo si la plataforma es de un área a la que la cuenta pertenece (`user_areas`). `can_access_platform` usa la misma query. No incluye el catálogo para solicitar (`access_requests/catalogo.py`). Ni `user_areas` sola ni `user_platforms` (obsoleta) dan visibilidad: quien veía una plataforma solo por `user_platforms` ya no la ve desde FNC-063 y debe solicitar acceso. Para un admin de área, `scoped_users()` solo devuelve cuentas `usuario` de sus áreas (FNC-044). La auditoría usa `audit.queries.visibles()`: admin por `area_id IN managed_area_ids()` (FNC-060).
 - **Permisos sobre objetos:** `can_access_platform`, `can_manage_area`, `can_manage_platform`, `can_manage_user` (admin de área: solo rol `usuario` de sus áreas).
 - **Roles asignables** (`users/roles.py`, FNC-044): superadmin `usuario` o `admin_area`; admin de área solo `usuario`; `administrador` nunca por la API.
@@ -199,10 +200,10 @@ Contrato `docs/contratos/plataformas-integracion.md`. Respuesta de `POST`/`PUT`:
 | Método y ruta | Protección | Qué hace |
 |---|---|---|
 | `POST /areas` | `any_admin_required` | Crea área; un `admin_area` queda en `area_admins` en la misma transacción. Audita `area_creada`. |
-| `PUT /areas/<id>` | `any_admin_required` + `can_manage_area` (ajena o inexistente → `404`) | Edita área; el valor reenviado sin cambio se ignora. Audita `area_editada` con antes/después. |
+| `PUT /areas/<id>` | `any_admin_required` + `can_manage_area` (ajena o inexistente → `404`) | Edita área; el valor reenviado sin cambio se ignora. `solo_admin` solo lo cambia el superadmin (`403 solo_superadmin`); al activarlo revoca accesos y cierra solicitudes de quien no administra el área (FNC-235). Audita `area_editada` con antes/después. |
 | `DELETE /areas/<id>` | `any_admin_required` + `can_manage_area` (ajena o inexistente → `404`) | Baja (P11). `409 area_con_otros_admins` (admin de área con otros admins en el área), `409 area_con_plataformas` o `409 area_con_accesos` (miembros en `user_areas`). En SQLite pone `area_id` en NULL en la auditoría del área antes de borrarla; en MySQL lo hace la FK (`ON DELETE SET NULL`). Audita `area_eliminada` (sin `area_id`; nombre en `target`, estado en `before`). |
 
-- Entrada (`areas/validacion.py`): lista blanca `name`, `description`, `icon`, `color`, `status`; otro campo → `400 campo_no_permitido`; cuerpo no objeto → `400 cuerpo_invalido`.
+- Entrada (`areas/validacion.py`): lista blanca `name`, `description`, `icon`, `color`, `status`, `solo_admin` (boolean, FNC-235); otro campo → `400 campo_no_permitido`; cuerpo no objeto → `400 cuerpo_invalido`.
 - Reglas: `name` 2–100 (obligatorio en alta), `description` ≤ 500, `icon` ≤ 50 (`[A-Za-z0-9_-]`), `color` `#rrggbb`, `status` `Activo`/`Inactivo`; si no → `422 validacion` con `fields`.
 - Nombre único sin distinguir mayúsculas ni acentos en mayúscula (`casefold`) → `409 area_duplicada` (también si la restricción única falla por carrera: `IntegrityError` → rollback).
 - Condiciones de baja: `areas/baja.py` (`conflicto_de_baja`).

@@ -98,6 +98,7 @@ def user_area_ids(user=None, only_active=False):
 
 def scoped_areas(user=None, only_active=False):
     """Query de las áreas visibles para el usuario."""
+    from app.modules.areas.visibilidad import condicion_area_visible
     from app.modules.core.models import Area
 
     user = user if user is not None else current_user
@@ -106,8 +107,9 @@ def scoped_areas(user=None, only_active=False):
     else:
         ids = user_area_ids(user)
         # in_([]) genera SQL falso, que es justo lo que queremos: sin áreas, no
-        # se ve nada.
-        query = Area.query.filter(Area.id.in_(ids))
+        # se ve nada. Las «solo admin» (FNC-235) quedan fuera salvo para sus admins.
+        query = Area.query.filter(Area.id.in_(ids),
+                                  condicion_area_visible(user, Area.id))
     if only_active:
         query = query.filter(Area.status == 'Activo')
     return query
@@ -121,6 +123,8 @@ def scoped_platforms(user=None):
     - Admin de área: las de las áreas que administra (acceso automático,
       FNC-055) y las de sus accesos `activo`.
     - Usuario: las de sus accesos `activo`.
+    - Las de un área `solo_admin` (FNC-235) solo las ven el superadmin y los
+      admins de esa área.
 
     Un acceso solo cuenta si la plataforma es de un área a la que la cuenta
     pertenece (`user_areas`, P1). Otros estados del acceso no dan
@@ -130,6 +134,7 @@ def scoped_platforms(user=None):
     """
     from app import db
     from app.modules.access.consultas import plataformas_con_acceso_activo
+    from app.modules.areas.visibilidad import condicion_area_visible
     from app.modules.core.models import Platform
 
     user = user if user is not None else current_user
@@ -141,9 +146,12 @@ def scoped_platforms(user=None):
     by_grant = db.and_(Platform.id.in_(plataformas_con_acceso_activo(user.id)),
                        Platform.area_id.in_(member_ids))
     if is_area_admin(user):
-        return Platform.query.filter(
-            db.or_(Platform.area_id.in_(managed_area_ids(user)), by_grant))
-    return Platform.query.filter(by_grant)
+        alcance = db.or_(Platform.area_id.in_(managed_area_ids(user)), by_grant)
+    else:
+        alcance = by_grant
+    # Áreas «solo admin» (FNC-235): ocultas salvo para sus admins.
+    return Platform.query.filter(
+        alcance, condicion_area_visible(user, Platform.area_id))
 
 
 def scoped_users(user=None):

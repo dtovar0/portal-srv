@@ -5,6 +5,13 @@
 
 ## [Sin publicar]
 
+### Agregado
+- Áreas «solo administradores»: `areas.solo_admin` (migración 0025; `PUT/POST /areas` y lectura de áreas lo exponen, solo el superadmin lo cambia, `403 solo_superadmin`). Con el interruptor activo, el área y sus plataformas solo las ven el superadmin y los admins de esa área: no salen en áreas, plataformas, favoritos, catálogo, perfil ni resumen, y por ID dan `404`. Al activarlo se revocan los accesos (motivo `area_solo_admin`, mecanismo de FNC-152) y se rechazan por el sistema las solicitudes pendientes de quien no administra el área; desactivarlo no restaura nada. Contratos `areas-y-roles` 3.6 y `solicitudes` 1.9 (FNC-235, 2026-12-03).
+
+### Corregido
+- Instalador: anunciaba siempre la portada ACTIVA (argumentos invertidos) y `--con-portada`/`--sin-portada` no se guardaban en el `.env`; ahora se guardan y el mensaje refleja el valor real (FNC-237, 2026-12-03).
+- Usuarios: eliminar una cuenta con accesos o solicitudes ya no da error 500; responde 409 `usuario_con_historial` y sugiere desactivarla (FNC-234, 2026-12-03; contrato `usuarios-directorio` 3.5).
+
 ### Cambiado
 - Plataformas: campo `clave` (minúsculas, dígitos y `-`, única, ≤ 50), fuente única de los grupos del directorio (`{plataforma}` de la plantilla) y del conector de `conectores.yaml`; renombrar la plataforma ya no desliga el conector ni afecta lo técnico. Se propone del nombre al crear; solo el superadmin la cambia (`403 clave_solo_superadmin`) y no renombra los grupos del directorio (aviso `clave_sin_renombrar_grupos`); `409 clave_en_uso`. Cambiarla con accesos vigentes da `409 plataforma_con_accesos`. Migración 0026 rellena las existentes con el identificador del nombre (la ligadura actual del conector; las repetidas, todas con sufijo). La importación masiva y la carga demo generan claves únicas, y los sufijos saltan las claves de `conectores.yaml`. `409 clave_en_uso` y `409 grupo_en_uso` dicen qué grupo choca (los grupos son únicos sin importar el área) y traen `fields`. Contratos `plataformas-integracion` 1.6 y `conectores-y-ejecuciones` 1.13 (FNC-236, 2026-12-03).
 - Conectores: en `conectores.yaml` el campo `destino` se llama `host` y acepta la URL con o sin `https://` (sin esquema = HTTPS; `http://` se rechaza) (FNC-233, 2026-12-03; contrato 1.12).
