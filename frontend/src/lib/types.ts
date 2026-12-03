@@ -65,6 +65,8 @@ export interface Area {
   icon: string;
   color: string;
   status: string;
+  /** Solo la ven los administradores (FNC-235, DIS-170). */
+  solo_admin?: boolean;
   platforms_count: number;
   users_count: number;
   admins?: AreaAdminRef[];
@@ -224,6 +226,7 @@ export interface AreaInput {
   icon?: string;
   color?: string;
   status?: string;
+  solo_admin?: boolean;
 }
 
 /** Campos editables de una plataforma. */

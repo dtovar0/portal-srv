@@ -256,6 +256,7 @@ export function TarjetaArea({
 
           <EstadoBadgeBoton
             tipo="area"
+            soloAdmin={area.solo_admin}
             nombre={area.name}
             activo={!inactiva}
             editable={puedeEditar && Boolean(actualizarEstado)}
@@ -351,6 +352,7 @@ export function TarjetaArea({
 
           <EstadoBadgeBoton
             tipo="area"
+            soloAdmin={area.solo_admin}
             nombre={area.name}
             activo={!inactiva}
             editable={puedeEditar && Boolean(actualizarEstado)}
@@ -442,6 +444,7 @@ export function TarjetaArea({
 
           <EstadoBadgeBoton
             tipo="area"
+            soloAdmin={area.solo_admin}
             nombre={area.name}
             activo={!inactiva}
             editable={puedeEditar && Boolean(actualizarEstado)}
@@ -543,6 +546,7 @@ export function TarjetaArea({
 
             <EstadoBadgeBoton
               tipo="area"
+              soloAdmin={area.solo_admin}
               nombre={area.name}
               activo={!inactiva}
               editable={puedeEditar && Boolean(actualizarEstado)}
@@ -644,6 +648,7 @@ export function TarjetaArea({
             </span>
             <EstadoBadgeBoton
               tipo="area"
+              soloAdmin={area.solo_admin}
               nombre={area.name}
               activo={!inactiva}
               editable={puedeEditar && Boolean(actualizarEstado)}
@@ -705,6 +710,7 @@ export function TarjetaArea({
               <span className="text-xs font-black uppercase tracking-wider text-arte-luz">{area.name}</span>
               <EstadoBadgeBoton
                 tipo="area"
+                soloAdmin={area.solo_admin}
                 nombre={area.name}
                 activo={!inactiva}
                 editable={puedeEditar && Boolean(actualizarEstado)}
@@ -761,6 +767,7 @@ export function TarjetaArea({
               </span>
               <EstadoBadgeBoton
                 tipo="area"
+                soloAdmin={area.solo_admin}
                 nombre={area.name}
                 activo={!inactiva}
                 editable={puedeEditar && Boolean(actualizarEstado)}
@@ -815,6 +822,7 @@ export function TarjetaArea({
             </span>
             <EstadoBadgeBoton
               tipo="area"
+              soloAdmin={area.solo_admin}
               nombre={area.name}
               activo={!inactiva}
               editable={puedeEditar && Boolean(actualizarEstado)}
@@ -882,6 +890,7 @@ export function TarjetaArea({
             </span>
             <EstadoBadgeBoton
               tipo="area"
+              soloAdmin={area.solo_admin}
               nombre={area.name}
               activo={!inactiva}
               editable={puedeEditar && Boolean(actualizarEstado)}
@@ -981,6 +990,7 @@ export function TarjetaArea({
         <div className="flex min-w-0 items-center gap-1.5">
           <EstadoBadgeBoton
             tipo="area"
+            soloAdmin={area.solo_admin}
             nombre={area.name}
             activo={!inactiva}
             editable={puedeEditar && Boolean(actualizarEstado)}

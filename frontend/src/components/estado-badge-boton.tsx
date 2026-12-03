@@ -39,6 +39,7 @@ export function EstadoBadgeBoton({
   actualizar,
   onCambiado,
   className = '',
+  soloAdmin = false,
 }: {
   tipo: 'area' | 'plataforma';
   nombre: string;
@@ -50,6 +51,8 @@ export function EstadoBadgeBoton({
   /** Se llama tras un cambio guardado, para refrescar la lista. */
   onCambiado?: () => void;
   className?: string;
+  /** Área solo para administradores (DIS-170): agrega la insignia «Solo admin» junto al estado. */
+  soloAdmin?: boolean;
 }) {
   const t = TEXTOS[tipo];
   const { avisar } = useToast();
@@ -61,7 +64,18 @@ export function EstadoBadgeBoton({
       {activo ? 'Activa' : 'Inactiva'}
     </Badge>
   );
-  if (!editable) return badge;
+  const conInsignia = (nodo: React.ReactNode) =>
+    soloAdmin ? (
+      <span className="inline-flex flex-wrap items-center gap-1.5">
+        {nodo}
+        <Badge tone="violet" icon="escudo" className="nx-badge-solo-admin" title="Solo los administradores ven esta área">
+          Solo admin
+        </Badge>
+      </span>
+    ) : (
+      nodo
+    );
+  if (!editable) return conInsignia(badge);
 
   async function cambiar(status: Estado) {
     setOcupado(true);
@@ -82,7 +96,7 @@ export function EstadoBadgeBoton({
     }
   }
 
-  return (
+  return conInsignia(
     <>
       <button
         type="button"
@@ -115,6 +129,6 @@ export function EstadoBadgeBoton({
           />
         </span>
       ) : null}
-    </>
+    </>,
   );
 }

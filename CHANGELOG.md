@@ -9,6 +9,7 @@
 - Suite del backend en paralelo con `pytest-xdist` (`pytest -n auto`, ~4-6 min en lugar de ~27); una prueba de conectores ya no depende del orden (FNC-240, 2026-12-03).
 
 ### Agregado
+- Web: interruptor «Solo administradores» en el formulario de área (solo el superadmin; el admin de área lo ve deshabilitado), con confirmación al activarlo en un área existente, e insignia «Solo admin» en las 10 variantes de la tarjeta y en la tabla de áreas (DIS-170, 2026-12-03).
 - Áreas «solo administradores»: `areas.solo_admin` (migración 0025; `PUT/POST /areas` y lectura de áreas lo exponen, solo el superadmin lo cambia, `403 solo_superadmin`). Con el interruptor activo, el área y sus plataformas solo las ven el superadmin y los admins de esa área: no salen en áreas, plataformas, favoritos, catálogo, perfil ni resumen, y por ID dan `404`. Al activarlo se revocan los accesos (motivo `area_solo_admin`, mecanismo de FNC-152) y se rechazan por el sistema las solicitudes pendientes de quien no administra el área; desactivarlo no restaura nada. Contratos `areas-y-roles` 3.6 y `solicitudes` 1.9 (FNC-235, 2026-12-03).
 
 ### Corregido
