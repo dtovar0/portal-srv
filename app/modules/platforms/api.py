@@ -6,9 +6,12 @@ Contrato `docs/contratos/plataformas-integracion.md`. Las rutas salieron de
 
 Orden de las comprobaciones en `POST` y `PUT`:
 1. Cuerpo JSON y lista blanca (`400`).
-2. DN de grupos: solo el superadmin (`403 dn_solo_superadmin`, SEC-LDAP-05).
+2. DN de grupos: solo el superadmin (`403 dn_solo_superadmin`, SEC-LDAP-05); la
+   clave en `PUT`, también (`403 clave_solo_superadmin`, FNC-236).
 3. Alcance: plataforma y área deben existir y estar en el alcance (`404`).
-4. Formato de los campos (`422 validacion`).
+4. Formato de los campos (`422 validacion`). Clave: propuesta del nombre si no
+   llega, protegida si es de un conector en código (`422`) y única (`409
+   clave_en_uso`, FNC-236).
 5. Grupos: base, derivación y que sean distintos (`422`, `409 grupos_iguales`).
 6. Con accesos vigentes no cambian el tipo ni los grupos (`409`); tampoco el
    área, salvo los accesos automáticos de los admins (FNC-055).
@@ -58,6 +61,10 @@ DN_SOLO_SUPERADMIN = ('Solo el superadmin define los grupos del directorio.',
                       403, 'dn_solo_superadmin')
 PLATAFORMA_CON_ACCESOS = ('No se puede cambiar el tipo, los grupos ni el área '
                           'con accesos vigentes.', 409, 'plataforma_con_accesos')
+CLAVE_SOLO_SUPERADMIN = ('Solo el superadmin cambia la clave de la plataforma.',
+                         403, 'clave_solo_superadmin')
+CLAVE_EN_USO = ('La clave ya pertenece a otra plataforma.', 409,
+                'clave_en_uso')
 GRUPOS_EN_INACTIVOS = ('Los grupos están en la OU de inactivos o su traslado '
                        'está pendiente: reactiva la plataforma y su área antes '
                        'de cambiar el tipo o los grupos.', 409,
@@ -66,6 +73,14 @@ GRUPO_EN_USO = ('El grupo ya pertenece a otra plataforma.', 409,
                 'grupo_en_uso')
 GRUPOS_IGUALES = ('Los grupos de usuario y admin deben ser distintos.', 409,
                   'grupos_iguales')
+AVISO_CLAVE_SIN_RENOMBRAR = 'clave_sin_renombrar_grupos'
+MENSAJE_CLAVE_SIN_RENOMBRAR = ('La clave cambió, pero los grupos del directorio '
+                               'no se renombran solos: renómbralos allí o '
+                               'edita sus DN.')
+MENSAJE_CLAVE_SIN_PROPUESTA = ('El nombre no permite proponer una clave: '
+                               'indícala.')
+MENSAJE_CLAVE_DE_CONECTOR = ('Esa clave corresponde a un conector configurado '
+                             'en el código; elige otra.')
 MENSAJE_SIN_DIRECTORIO = ('El directorio no está configurado; configura las '
                           'variables LDAP_* (o usa el tipo conector sin grupos).')
 MENSAJE_GRUPO_RESERVADO = ('Es un grupo de rol del portal; elige otro nombre '
@@ -80,7 +95,7 @@ POR_DEFECTO_ALTA = {'icon': 'box', 'bg_color': '#6366f1',
 CAMPOS_SIMPLES = ('name', 'description', 'direct_link', 'logo_url', 'icon',
                   'bg_color', 'text_color', 'status')
 # Campos que se guardan en la auditoría (antes y después).
-CAMPOS_AUDITADOS = ('name', 'area_id', 'integration_type',
+CAMPOS_AUDITADOS = ('name', 'clave', 'area_id', 'integration_type',
                     *CAMPOS_DN.values(), 'direct_link', 'logo_url', 'status')
 # Todo lo editable: si nada cambia, el PUT no audita.
 CAMPOS_EDITABLES = tuple(dict.fromkeys((*CAMPOS_AUDITADOS, *CAMPOS_SIMPLES,
@@ -95,12 +110,16 @@ class Rechazo(Exception):
         self.respuesta = respuesta
 
 
-def _leer_cuerpo():
+def _leer_cuerpo(plataforma=None):
     datos, error = leer_cuerpo(CAMPOS_PERMITIDOS)
     if error is not None:
         raise Rechazo(error)
     if not is_admin() and any(c in datos for c in CAMPOS_DN.values()):
         raise Rechazo(error_response(*DN_SOLO_SUPERADMIN))
+    # Reenviar la clave actual no es un cambio (el formulario envía todo).
+    if (plataforma is not None and not is_admin() and 'clave' in datos
+            and datos['clave'] != plataforma.clave):
+        raise Rechazo(error_response(*CLAVE_SOLO_SUPERADMIN))
     return datos
 
 
@@ -114,24 +133,32 @@ def _area_en_alcance(area_id):
     return area
 
 
-MENSAJE_NOMBRE_DE_CONECTOR = ('Ese nombre corresponde a un conector '
-                              'configurado en el código; elige otro.')
-
-
-def _nombre_de_conector_en_codigo(limpios, plataforma=None):
-    """Solo el superadmin pone a una plataforma un nombre cuya clave de grupo
-    es la de un conector de `conectores.yaml` (FNC-224): si no, un admin de
-    área tomaría el conector de otra plataforma renombrando la suya."""
-    if is_admin() or 'name' not in limpios:
-        return
-    # Import diferido: `connectors` importa `platforms.grupos`.
-    from app.modules.connectors.scripts_catalogo import claves_en_codigo
-    clave = grupos.identificador(limpios['name'])
-    if plataforma is not None and grupos.identificador(
-            plataforma.name) == clave:
-        return
-    if clave in claves_en_codigo():
-        raise Rechazo(validation_error({'name': MENSAJE_NOMBRE_DE_CONECTOR}))
+def _clave_resuelta(limpios, alta, plataforma=None):
+    """Clave final de la plataforma (FNC-236): la enviada o, al crear, la
+    propuesta del nombre; formato ya validado. Solo el superadmin pone la clave
+    de un conector de `conectores.yaml` (FNC-224): si no, un admin de área
+    tomaría el conector de otra plataforma. Única entre plataformas (`409`)."""
+    clave = limpios.get('clave')
+    if clave is None and alta:
+        clave = grupos.clave_por_omision(limpios['name'])
+        if not clave:
+            raise Rechazo(validation_error(
+                {'clave': MENSAJE_CLAVE_SIN_PROPUESTA}))
+    if clave is None or (plataforma is not None
+                         and clave == plataforma.clave):
+        return clave
+    if not is_admin():
+        # Import diferido: `connectors` importa `platforms.grupos`.
+        from app.modules.connectors.scripts_catalogo import claves_en_codigo
+        if clave in claves_en_codigo():
+            raise Rechazo(validation_error(
+                {'clave': MENSAJE_CLAVE_DE_CONECTOR}))
+    ajena = Platform.query.filter(
+        Platform.clave == clave,
+        Platform.id != (plataforma.id if plataforma else None)).first()
+    if ajena is not None:
+        raise Rechazo(error_response(*CLAVE_EN_USO))
+    return clave
 
 
 def _validar(datos, alta):
@@ -167,7 +194,7 @@ def _grupo_de_otra_plataforma(dns, plataforma_id, rdn_unico=False):
                for usado in usados)
 
 
-def _resolver_grupos(tipo, dns_pedidos, nombre, area, plataforma_id=None):
+def _resolver_grupos(tipo, dns_pedidos, clave, area, plataforma_id=None):
     """DN finales por nivel: los pedidos o los derivados, validados.
 
     Toda plataforma tiene grupos de acceso (FNC-196), con o sin conector. Sin
@@ -183,7 +210,7 @@ def _resolver_grupos(tipo, dns_pedidos, nombre, area, plataforma_id=None):
     dns, errores = {}, {}
     for nivel in (NIVEL_USUARIO, NIVEL_ADMIN):
         dn = dns_pedidos.get(nivel) or grupos.derivar_dn(
-            configuracion, nivel, nombre, area.name)
+            configuracion, nivel, clave, area.name)
         if not dn:
             errores[CAMPOS_DN[nivel]] = MENSAJE_SIN_CONVENCION
         elif not grupos.dn_en_base(configuracion, dn):
@@ -242,10 +269,9 @@ def create_platform():
         datos = _leer_cuerpo()
         area = _area_en_alcance(datos.get('area_id'))
         limpios = _validar(datos, alta=True)
-        _nombre_de_conector_en_codigo(limpios)
+        clave = _clave_resuelta(limpios, alta=True)
         configuracion, dns = _resolver_grupos(
-            limpios['integration_type'], _dns_pedidos(limpios),
-            limpios['name'], area)
+            limpios['integration_type'], _dns_pedidos(limpios), clave, area)
     except Rechazo as rechazo:
         return rechazo.respuesta
 
@@ -267,6 +293,7 @@ def create_platform():
     estado_grupos, avisos = _comprobar(configuracion, dns)
     plataforma = Platform(
         area_id=area.id,
+        clave=clave,
         integration_type=limpios['integration_type'],
         ldap_group_user_dn=dns[NIVEL_USUARIO],
         ldap_group_admin_dn=dns[NIVEL_ADMIN],
@@ -290,7 +317,7 @@ def create_platform():
     return _respuesta(plataforma, avisos, 201)
 
 
-def _cambios_de_grupos(plataforma, limpios, area):
+def _cambios_de_grupos(plataforma, limpios, area, clave):
     """(tipo, configuración, DN nuevos) si el tipo o los grupos cambian; si no, None."""
     tipo = limpios.get('integration_type', plataforma.integration_type)
     pedidos = _dns_pedidos(limpios)
@@ -308,7 +335,7 @@ def _cambios_de_grupos(plataforma, limpios, area):
     if mismo_tipo:
         pedidos = {**actuales, **pedidos}
     configuracion, dns = _resolver_grupos(
-        tipo, pedidos, limpios.get('name', plataforma.name), area,
+        tipo, pedidos, clave, area,
         plataforma.id)
     return tipo, configuracion, dns
 
@@ -345,14 +372,15 @@ def update_platform(platform_id):
     if plataforma is None or not can_manage_platform(plataforma):
         return error_response(*NO_ENCONTRADO)
     try:
-        datos = _leer_cuerpo()
+        datos = _leer_cuerpo(plataforma)
         cambia_area = 'area_id' in datos and \
             datos['area_id'] != plataforma.area_id
         area = (_area_en_alcance(datos['area_id']) if cambia_area
                 else plataforma.area)
         limpios = _validar(datos, alta=False)
-        _nombre_de_conector_en_codigo(limpios, plataforma)
-        cambio_grupos = _cambios_de_grupos(plataforma, limpios, area)
+        clave = _clave_resuelta(limpios, alta=False, plataforma=plataforma)
+        cambio_grupos = _cambios_de_grupos(
+            plataforma, limpios, area, clave or plataforma.clave)
         if cambio_grupos and _grupos_movidos(plataforma):
             raise Rechazo(error_response(*GRUPOS_EN_INACTIVOS))
         if ((cambio_grupos and accesos_vigentes(plataforma) > 0)
@@ -362,6 +390,7 @@ def update_platform(platform_id):
         return rechazo.respuesta
 
     avisos = []
+    cambia_clave = clave is not None and clave != plataforma.clave
     antes = _estado_auditado(plataforma)
     previo = _valores(plataforma, CAMPOS_EDITABLES)
     estaba_activa = esta_activa(plataforma)  # FNC-210: ¿se desactiva ahora?
@@ -371,6 +400,12 @@ def update_platform(platform_id):
         plataforma.integration_type = tipo
         plataforma.ldap_group_user_dn = dns[NIVEL_USUARIO]
         plataforma.ldap_group_admin_dn = dns[NIVEL_ADMIN]
+    if cambia_clave:
+        # Solo cambia la clave: los grupos del directorio y sus DN no se
+        # renombran solos (FNC-236).
+        plataforma.clave = clave
+        avisos.append({'code': AVISO_CLAVE_SIN_RENOMBRAR,
+                       'message': MENSAJE_CLAVE_SIN_RENOMBRAR})
     if cambia_area:
         plataforma.area_id = area.id
     for campo in CAMPOS_SIMPLES:

@@ -23,7 +23,8 @@ from app.modules.directory.ldap_client import (ClienteDirectorio,
                                                escapar_valor_dn)
 from app.modules.platforms.tipos import (CAMPOS_DN, GRUPOS_NO_EXISTE,
                                          GRUPOS_OK, GRUPOS_SIN_VERIFICAR,
-                                         NIVEL_ADMIN, NIVEL_USUARIO)
+                                         LARGO_CLAVE, NIVEL_ADMIN,
+                                         NIVEL_USUARIO)
 
 # Avisos de la respuesta (`warnings`).
 # Convención de Authelia (FNC-170): nivel en plural inglés (`-users`,
@@ -66,6 +67,12 @@ def identificador(texto):
         SEPARADOR_IDENTIFICADOR)
 
 
+def clave_por_omision(nombre):
+    """Clave propuesta para un nombre visible (FNC-236); vacía si el nombre
+    no deja ningún carácter válido."""
+    return identificador(nombre)[:LARGO_CLAVE].strip(SEPARADOR_IDENTIFICADOR)
+
+
 def _nivel_en_plantilla(plantilla, nivel):
     """`users`/`admins` con la convención plural; si no, el nivel tal cual."""
     plural = (PREFIJO_GRUPO_APP in plantilla
@@ -81,11 +88,12 @@ def _nivel_en_plantilla(plantilla, nivel):
     return nivel
 
 
-def derivar_dn(configuracion, nivel, plataforma, area):
+def derivar_dn(configuracion, nivel, clave, area):
     """DN del grupo de `nivel` según la plantilla; `None` si no hay plantilla
-    o si el nombre de la plataforma no deja un identificador."""
+    o si la clave de la plataforma no deja un identificador (FNC-236: el valor
+    `{plataforma}` de la plantilla es la clave, no el nombre visible)."""
     plantilla = configuracion.plantilla_grupo
-    nombre = identificador(plataforma)
+    nombre = identificador(clave)
     if not plantilla or not nombre:
         return None
 
@@ -133,7 +141,7 @@ def dn_del_nivel(plataforma, nivel):
     if configuracion is None:
         return None
     area = getattr(plataforma, 'area', None)
-    return derivar_dn(configuracion, nivel, plataforma.name,
+    return derivar_dn(configuracion, nivel, plataforma.clave,
                       area.name if area is not None else '')
 
 

@@ -2,8 +2,18 @@ from app import db
 from app.modules.platforms.estado import accesos_vigentes, tiene_conector
 from app.modules.platforms.validacion import url_segura
 from app.modules.platforms.tipos import (GRUPOS_SIN_VERIFICAR, LARGO_DN,
-                                         LARGO_ESTADO_GRUPOS, LARGO_TIPO,
-                                         TIPO_LDAP)
+                                         LARGO_CLAVE, LARGO_ESTADO_GRUPOS,
+                                         LARGO_TIPO, TIPO_LDAP)
+
+
+def _clave_por_omision(contexto):
+    """Clave de una plataforma creada sin ella (FNC-236): la del nombre."""
+    from app.modules.platforms.grupos import clave_por_omision  # diferido
+    nombre = contexto.get_current_parameters().get('name')
+    return clave_por_omision(nombre) or CLAVE_DE_RESPALDO
+
+
+CLAVE_DE_RESPALDO = 'plataforma'
 
 class Area(db.Model):
     __tablename__ = 'areas'
@@ -44,6 +54,10 @@ class Platform(db.Model):
     
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(100), nullable=False)
+    # Fuente única de lo técnico (FNC-236, migración 0026): grupos del
+    # directorio y conector de `conectores.yaml`; el nombre es solo visible.
+    clave = db.Column(db.String(LARGO_CLAVE), unique=True, nullable=False,
+                      default=_clave_por_omision)
     description = db.Column(db.Text, nullable=False)
     area_id = db.Column(db.Integer, db.ForeignKey('areas.id'), nullable=False)
     direct_link = db.Column(db.String(255))
@@ -74,6 +88,7 @@ class Platform(db.Model):
         return {
             'id': self.id,
             'name': self.name,
+            'clave': self.clave,
             'description': self.description,
             'area_id': self.area_id,
             'icon': self.icon,

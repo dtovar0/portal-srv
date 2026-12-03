@@ -4,11 +4,12 @@
   en memoria hasta que cambie el YAML o un script (fecha y tamaño); así un
   cambio se toma sin reiniciar y cada operación no vuelve a importar.
 - `entrada_en_codigo(plataforma)`: la entrada de la plataforma (por
-  `identificador(nombre)`, igual que su grupo del directorio) o `None`. Con
+  `platform.clave`, FNC-236, la misma de su grupo del directorio) o `None`. Con
   entrada, el conector del YAML manda y el de la base de datos no se usa.
-- Una clave que dan dos plataformas deja a ambas sin conector (nunca se toma
-  el de otra por el nombre); los admins de área no pueden poner a una
-  plataforma un nombre cuya clave es del YAML (`platforms/api.py`).
+- La clave es única entre plataformas (FNC-236; si aun así dos la dieran,
+  ambas quedan sin conector); renombrar una plataforma no la desliga, y los
+  admins de área no pueden poner a una plataforma una clave que es del YAML
+  (`platforms/api.py`).
 - Un problema se registra en el log con su clave y mensaje (sin secretos); el
   portal sigue funcionando y esa plataforma queda sin conector.
 """
@@ -20,7 +21,6 @@ from app.modules.connectors.scripts_cargador import (Catalogo, EntradaCatalogo,
                                                      ruta_del_script)
 from app.modules.connectors.scripts_config import (clave_visible,
                                                    ruta_del_archivo)
-from app.modules.platforms.grupos import identificador
 
 logger = logging.getLogger(__name__)
 
@@ -73,22 +73,21 @@ def limpiar_catalogo():
 
 
 def clave_de(plataforma):
-    return identificador(getattr(plataforma, 'name', '') or '')
+    return getattr(plataforma, 'clave', '') or ''
 
 
 def plataformas_con_clave(clave):
-    """Ids de las plataformas cuyo nombre da `clave`."""
+    """Ids de las plataformas con esa `clave` (a lo sumo una, FNC-236)."""
     from app.modules.core.models import Platform  # import diferido
-    return [p.id for p in Platform.query.all() if clave_de(p) == clave]
+    return [p.id for p in Platform.query.filter_by(clave=clave)]
 
 
 MENSAJE_CLAVE_AMBIGUA = ('La clave corresponde a más de una plataforma: '
                          'renombra una para que cada una tenga la suya.')
-# FNC-226: la clave del YAML no coincide con el nombre de ninguna plataforma
+# FNC-226: la clave del YAML no coincide con la clave de ninguna plataforma
 # (p. ej. mal escrita): activa es un problema; inactiva, solo un aviso.
 MENSAJE_SIN_PLATAFORMA = ('No hay ninguna plataforma con esta clave: revisa que '
-                          'coincida con el nombre de la plataforma en minúsculas, '
-                          'sin acentos y con "-" entre palabras.')
+                          'coincida con la clave de la plataforma (se ve en su ficha).')
 
 
 def entrada_en_codigo(plataforma):

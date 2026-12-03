@@ -1,0 +1,173 @@
+"""Clave técnica de la plataforma (FNC-236): `clave` es la fuente única de lo
+técnico (grupos del directorio y conector de `conectores.yaml`); el nombre
+visible se puede cambiar sin desligar nada. Contrato `plataformas-integracion` 1.6."""
+import pytest
+
+from app import db
+from app.modules.connectors.scripts_catalogo import (entrada_en_codigo,
+                                                     limpiar_catalogo)
+from app.modules.core.models import Platform
+from app.modules.platforms.validacion import CLAVE_MAX
+from tests import fabricas
+from tests.connectors import scripts_apoyo as apoyo
+from tests.connectors.conftest import entorno_conector  # noqa: F401
+from tests.directorio_falso import instalar_directorio
+from tests.directory.conftest import GRUPOS_BASE_DN
+from tests.platforms.test_integracion_y_grupos import (  # noqa: F401
+    A, PLANTILLA, _alta, admin_de_area, area, superadmin)
+
+
+def _crear(cliente, area, **campos):
+    return cliente.post(f'{A}/platforms', json=_alta(
+        area.id, integration_type='conector', **campos))
+
+
+def test_la_clave_por_omision_sale_del_nombre(superadmin, area):
+    r = _crear(superadmin, area, name='Contabilidad General')
+    assert r.status_code == 201, r.get_json()
+    assert r.get_json()['platform']['clave'] == 'contabilidad-general'
+
+
+def test_la_clave_enviada_se_guarda(superadmin, area):
+    r = _crear(superadmin, area, name='Contabilidad', clave='conta-2')
+    assert r.status_code == 201, r.get_json()
+    assert r.get_json()['platform']['clave'] == 'conta-2'
+
+
+@pytest.mark.parametrize('clave', ['Con Espacios', 'MAYUS', '-inicio', 'fin-',
+                                   'dos--guiones', 'ñandú', 'a_b', '',
+                                   'x' * (CLAVE_MAX + 1), 5])
+def test_una_clave_con_formato_invalido_da_422(superadmin, area, clave):
+    r = _crear(superadmin, area, clave=clave)
+    assert r.status_code == 422, r.get_json()
+    assert 'clave' in r.get_json()['fields']
+
+
+def test_una_clave_repetida_da_409(superadmin, area):
+    assert _crear(superadmin, area, name='Uno', clave='igual').status_code == 201
+    r = _crear(superadmin, area, name='Dos', clave='igual')
+    assert r.status_code == 409
+    assert r.get_json()['code'] == 'clave_en_uso'
+
+
+def test_la_clave_por_omision_repetida_da_409(superadmin, area):
+    assert _crear(superadmin, area, name='ERP').status_code == 201
+    r = _crear(superadmin, area, name='erp')
+    assert r.status_code == 409
+    assert r.get_json()['code'] == 'clave_en_uso'
+
+
+def test_el_superadmin_cambia_la_clave_y_se_avisa_de_los_grupos(superadmin,
+                                                                area):
+    p = _crear(superadmin, area, name='ERP').get_json()['platform']
+    r = superadmin.put(f'{A}/platforms/{p["id"]}', json={'clave': 'erp-nuevo'})
+    assert r.status_code == 200, r.get_json()
+    datos = r.get_json()
+    assert datos['platform']['clave'] == 'erp-nuevo'
+    assert [w['code'] for w in datos['warnings']] == ['clave_sin_renombrar_grupos']
+
+
+def test_reenviar_la_misma_clave_no_avisa(superadmin, area):
+    p = _crear(superadmin, area, name='ERP').get_json()['platform']
+    r = superadmin.put(f'{A}/platforms/{p["id"]}', json={'clave': 'erp'})
+    assert r.status_code == 200
+    assert r.get_json()['warnings'] == []
+
+
+def test_cambiar_la_clave_a_una_ajena_da_409(superadmin, area):
+    _crear(superadmin, area, name='Uno', clave='uno')
+    p = _crear(superadmin, area, name='Dos', clave='dos').get_json()['platform']
+    r = superadmin.put(f'{A}/platforms/{p["id"]}', json={'clave': 'uno'})
+    assert r.status_code == 409
+    assert r.get_json()['code'] == 'clave_en_uso'
+
+
+def test_el_admin_de_area_no_cambia_la_clave(admin_de_area, area):
+    # Un solo cliente por prueba: `g` de Flask-Login persiste entre peticiones.
+    p = fabricas.crear_plataforma(area, nombre='ERP', clave='erp')
+    r = admin_de_area.put(f'{A}/platforms/{p.id}', json={'clave': 'otra'})
+    assert r.status_code == 403
+    assert r.get_json()['code'] == 'clave_solo_superadmin'
+    assert db.session.get(Platform, p.id).clave == 'erp'
+
+
+def test_el_admin_de_area_puede_reenviar_la_clave_actual(admin_de_area, area):
+    p = fabricas.crear_plataforma(area, nombre='ERP', clave='erp')
+    r = admin_de_area.put(f'{A}/platforms/{p.id}',
+                          json={'clave': 'erp', 'name': 'ERP Nuevo'})
+    assert r.status_code == 200, r.get_json()
+    assert r.get_json()['warnings'] == []
+
+
+def test_cambiar_solo_el_nombre_no_toca_lo_tecnico(superadmin, area):
+    p = _crear(superadmin, area, name='ERP').get_json()['platform']
+    r = superadmin.put(f'{A}/platforms/{p["id"]}', json={'name': 'ERP Nuevo'})
+    assert r.status_code == 200
+    assert r.get_json()['platform']['clave'] == 'erp'
+    assert r.get_json()['warnings'] == []
+
+
+def test_el_dn_se_deriva_de_la_clave_y_no_del_nombre(superadmin, area,
+                                                     monkeypatch):
+    monkeypatch.setenv('LDAP_PLATFORM_GROUP_TEMPLATE', PLANTILLA)
+    instalar_directorio(monkeypatch)
+    r = superadmin.post(f'{A}/platforms', json=_alta(
+        area.id, name='Contabilidad General', clave='conta'))
+    assert r.status_code == 201, r.get_json()
+    assert r.get_json()['platform']['ldap_group_user_dn'] == \
+        f'cn=conta-usuario,ou=finanzas,{GRUPOS_BASE_DN}'
+
+
+def test_la_derivacion_de_dn_guardada_sin_dn_usa_la_clave(app, area,
+                                                          monkeypatch):
+    from app.modules.platforms import grupos
+    monkeypatch.setenv('LDAP_PLATFORM_GROUP_TEMPLATE', PLANTILLA)
+    instalar_directorio(monkeypatch)
+    p = fabricas.crear_plataforma(area, nombre='Nombre Visible', clave='tec')
+    assert grupos.dn_del_nivel(p, 'usuario') == \
+        f'cn=tec-usuario,ou=finanzas,{GRUPOS_BASE_DN}'
+
+
+def _declarar(monkeypatch, tmp_path, clave):
+    ruta, carpeta = apoyo.preparar(
+        tmp_path, apoyo.yaml_zabbix(clave=clave, destino=apoyo.HOST,
+                                    credencial='pokemon/x-api'))
+    monkeypatch.setenv('CONNECTOR_SCRIPTS_FILE', str(ruta))
+    monkeypatch.setattr('app.modules.connectors.scripts_cargador.'
+                        'CARPETA_SCRIPTS', carpeta)
+    limpiar_catalogo()
+
+
+def test_renombrar_no_desliga_el_conector_del_yaml(superadmin, area,
+                                                   entorno_conector,  # noqa: F811
+                                                   monkeypatch, tmp_path):
+    _declarar(monkeypatch, tmp_path, 'zabbix')
+    p = _crear(superadmin, area, name='Zabbix').get_json()['platform']
+    plataforma = db.session.get(Platform, p['id'])
+    assert entrada_en_codigo(plataforma) is not None
+
+    r = superadmin.put(f'{A}/platforms/{p["id"]}',
+                       json={'name': 'Monitoreo de Red'})
+
+    assert r.status_code == 200, r.get_json()
+    db.session.expire_all()
+    assert entrada_en_codigo(db.session.get(Platform, p['id'])) is not None
+
+
+def test_la_clave_de_un_conector_en_codigo_no_la_pone_un_admin_de_area(
+        admin_de_area, area, entorno_conector,  # noqa: F811
+        monkeypatch, tmp_path):
+    _declarar(monkeypatch, tmp_path, 'zabbix')
+    r = _crear(admin_de_area, area, name='Otra', clave='zabbix')
+    assert r.status_code == 422
+    assert 'clave' in r.get_json()['fields']
+    r = _crear(admin_de_area, area, name='Zabbix')  # clave por omisión: igual
+    assert r.status_code == 422
+    assert 'clave' in r.get_json()['fields']
+
+
+def test_el_superadmin_si_pone_la_clave_de_un_conector_en_codigo(
+        superadmin, area, entorno_conector,  # noqa: F811
+        monkeypatch, tmp_path):
+    _declarar(monkeypatch, tmp_path, 'zabbix')
+    assert _crear(superadmin, area, name='Zabbix').status_code == 201
