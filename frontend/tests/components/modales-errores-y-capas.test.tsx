@@ -2,7 +2,7 @@
  * DIS-173: toast legible sobre cualquier modal, error de campo sin ocupar altura
  * (ícono + `title` + texto `sr-only`), validación de «Clave» y modal de altura estable.
  */
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -164,6 +164,66 @@ describe('DIS-173: modal de altura estable', () => {
     const tokens = FUENTE('styles/tokens.css');
     for (const t of ['--modal-margen-superior', '--modal-cuerpo-alto-sm', '--modal-cuerpo-alto-md', '--modal-cuerpo-alto-lg']) {
       expect(tokens).toContain(`${t}:`);
+    }
+  });
+});
+
+describe('DIS-173: mensaje flotante (WCAG 1.4.13) y umbrales de altura', () => {
+  it('se muestra con el puntero o el foco, se descarta con Esc sin mover el foco ni cerrar el diálogo', () => {
+    let cerrado = false;
+    render(
+      <Modal title="A" onClose={() => { cerrado = true; }}>
+        <Field label="Nombre" error="Falta el nombre." errorId="n-error">
+          <TextInput id="n" aria-invalid={true} aria-describedby="n-error" />
+        </Field>
+      </Modal>,
+    );
+    const campo = screen.getByLabelText('Nombre');
+    const envoltura = document.querySelector('.nx-campo-error') as HTMLElement;
+    // El diálogo enfoca el primer campo: el mensaje se muestra por el foco; con el puntero también.
+    expect(document.activeElement).toBe(campo);
+    fireEvent.pointerEnter(envoltura);
+    expect(envoltura.hasAttribute('data-mensaje-visible')).toBe(true);
+    const antes = document.activeElement;
+    const evento = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    act(() => { document.dispatchEvent(evento); });
+    expect(evento.defaultPrevented).toBe(true);
+    expect(envoltura.hasAttribute('data-mensaje-visible')).toBe(false);
+    expect(document.activeElement).toBe(antes);
+    expect(cerrado).toBe(false);
+    // Con el puntero aún dentro sigue descartado; al salir de todo, vuelve a poder mostrarse.
+    fireEvent.pointerLeave(envoltura);
+    fireEvent.blur(campo);
+    fireEvent.pointerEnter(envoltura);
+    expect(envoltura.hasAttribute('data-mensaje-visible')).toBe(true);
+    // Sin mensaje visible, Esc llega al diálogo y lo cierra.
+    fireEvent.pointerLeave(envoltura);
+    expect(envoltura.hasAttribute('data-mensaje-visible')).toBe(false);
+    const otro = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    act(() => { document.dispatchEvent(otro); });
+    expect(cerrado).toBe(true);
+  });
+
+  it('el CSS del mensaje es hoverable (pointer-events activos si es visible) y pegado al campo', () => {
+    const css = FUENTE('styles/components.css');
+    expect(css).toMatch(/\.nx-campo-error\[data-mensaje-visible\]::after\s*\{[^}]*pointer-events:\s*auto/);
+    expect(css).toMatch(/\.nx-campo-error::after\s*\{[^}]*bottom:\s*100%/);
+  });
+
+  it('cada umbral de min-height cubre margen + cabecera + cuerpo + pie + margen (calculado de los tokens)', () => {
+    const tokens = FUENTE('styles/tokens.css');
+    const css = FUENTE('styles/components.css');
+    const rem = (t: string) => parseFloat(new RegExp(`${t}:\\s*([0-9.]+)rem`).exec(tokens)![1]);
+    const CABECERA = 4.5; // h-18 de la cabecera del Modal
+    const PIE = 5.125; // 82 px medidos: borde + py-4 + botón de 48 px
+    const margen = rem('--modal-margen-superior');
+    for (const tam of ['sm', 'md', 'lg']) {
+      const umbral = parseFloat(
+        new RegExp(`@media \\(min-height: ([0-9.]+)rem\\)\\s*\\{\\s*\\.nx-modal-cuerpo-estable-${tam}`).exec(css)![1],
+      );
+      const necesario = margen + CABECERA + rem(`--modal-cuerpo-alto-${tam}`) + PIE + margen;
+      expect(umbral).toBeGreaterThanOrEqual(necesario);
+      expect(umbral - necesario).toBeLessThan(1);
     }
   });
 });

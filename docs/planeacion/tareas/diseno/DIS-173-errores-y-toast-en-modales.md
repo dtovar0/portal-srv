@@ -13,9 +13,9 @@
 
 ## Implementación
 - **Toast:** la capa era correcta (`z-60` existe en `tailwind.config.ts` y la región es hija de `body`, como el modal `z-50`; medido con `elementFromPoint`). Causa real: `bg-panel-fill/98` no existe en la escala de opacidad de Tailwind, no generaba CSS y la tarjeta quedaba transparente. Ahora `bg-panel-fill` (`toast.tsx`). Sin escala nueva de capas.
-- **Error de campo (`Field`, `form.tsx`):** sin texto en línea. Borde rojo (`aria-invalid`), ícono `error` al final (`pointer-events-none`, `title`), mensaje visible con puntero o foco (`.nx-campo-error::after`, tokens del tooltip) y texto `sr-only` fuera de la etiqueta enlazado con `errorId`/`aria-describedby` (sin `role="alert"`: lo anuncia el toast, DIS-089). Ningún formulario pasaba `error` a `Field`: usaban `FieldErrorNote`; se migraron 10 campos y `FieldErrorNote` queda para casillas, grupos y controles sin `Field`.
+- **Error de campo (`Field`, `form.tsx`):** sin texto en línea. Borde rojo (`aria-invalid`), ícono `error` al final (`pointer-events-none`, `title`), mensaje visible con puntero o foco (`.nx-campo-error::after`, tokens del tooltip; WCAG 1.4.13: se descarta con Esc sin mover el foco ni cerrar el diálogo y sigue visible bajo el puntero) y texto `sr-only` fuera de la etiqueta enlazado con `errorId`/`aria-describedby` (sin `role="alert"`: lo anuncia el toast, DIS-089). Ningún formulario pasaba `error` a `Field`: usaban `FieldErrorNote`; se migraron 10 campos y `FieldErrorNote` queda para casillas, grupos y controles sin `Field`.
 - **«Clave»:** `validate(..., { esAlta })` marca «Escribe el nombre o una clave.» (alta, vacía y `proponerClave(nombre)` vacío); el formato inválido usa el texto del contrato 1.7. En edición una clave vacía no bloquea.
-- **Altura estable:** `Modal altoEstable="sm|md|lg"` (anclado arriba, `--modal-margen-superior`; sin tope 90vh; cuerpo con `--modal-cuerpo-alto-*`). `md`/`lg` solo fuerzan la altura con 56rem (896 px) o más de alto. Usado en `DirectoryAccountForm` (sm), `AreaForm` (md), `PlatformForm` (lg). `autoservicio-view` no es un modal (página) y no cambia.
+- **Altura estable:** `Modal altoEstable="sm|md|lg"` (anclado arriba, `--modal-margen-superior`; sin tope 90vh; cuerpo con `--modal-cuerpo-alto-*`). `sm`, `md` y `lg` fuerzan la altura solo con 42, 51 y 53rem de alto (margen + cabecera 4.5rem + cuerpo + pie 5.125rem + margen; una prueba lo recalcula). Usado en `DirectoryAccountForm` (sm), `AreaForm` (md), `PlatformForm` (lg). `autoservicio-view` no es un modal (página) y no cambia.
 - Tokens: ver `VARIABLES.md`/`HISTORIAL.md`. Catálogo: `03-reutilizacion.md`; comportamiento: `02-comportamiento.md`.
 
 ## Medido (Chromium, cuerpo natural por paso, igual en claro y oscuro; sin desplazamiento interno en ningún caso)
@@ -30,7 +30,7 @@
 - `tests/components/modales-errores-y-capas.test.tsx` (capas, toast opaco, `Field`, clave, `altoEstable`, foco y orden); `campos-formulario`, `baja-con-codigo-dialog` ajustadas.
 - `npm run typecheck` 0; `npm run lint` 0; `npm run build` 0; `npx vitest run` 0 (131 archivos, 3748 pruebas).
 - Visto en navegador (claro y oscuro, 1366/1440/1920): toast opaco encima del modal, ícono de error, alturas medidas. No visto: el mensaje flotante `::after` (agregado tras la captura), móvil y los formularios de diálogo.
-- auditor-accesibilidad: contrastes AA (ícono 6.57/8.88, borde 4.83/9.08, toast 17.75/15.81). Corregidas: mensaje no visible (ahora al foco/puntero), ícono que interceptaba clics, `div` dentro de `label`. Pendiente conocido: el mensaje flotante no se descarta con Esc (WCAG 1.4.13).
+- auditor-accesibilidad: contrastes AA (ícono 6.57/8.88, borde 4.83/9.08, toast 17.75/15.81). Corregidas: mensaje no visible (ahora al foco/puntero), ícono que interceptaba clics, `div` dentro de `label`. Segunda pasada (Esc/1.4.13 y alto `sm`): sin fallas; tooltip 17.32/13.57.
 
 ## Impacto en elementos compartidos
 - `Field` (`form.tsx`): ahora envuelve el control en un `span` y devuelve fragmento con el texto `sr-only`; lo usan ~25 formularios (ajustes, usuarios, áreas, plataformas, login, autoservicio, filtros). Sin error el marcado solo suma el `span`; validar visualmente.

@@ -8,7 +8,7 @@
  * `.nexus-btn`, casillas `.nexus-checkbox` y modales `.nx-modal-glass`.
  */
 
-import React, { useId, useRef } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CAMPOS, esVisible, useFocusTrap } from '@/lib/use-focus-trap';
 import { useScrollLock } from '@/lib/use-scroll-lock';
@@ -36,6 +36,24 @@ export function Field({
   errorId?: string;
   children: React.ReactNode;
 }) {
+  // WCAG 1.4.13: el mensaje flotante se descarta con Esc sin mover el foco y no se pierde al
+  // pasar el puntero sobre él (es parte del campo). Vuelve al salir del campo y al cambiar el error.
+  const [puntero, setPuntero] = useState(false);
+  const [foco, setFoco] = useState(false);
+  const [descartado, setDescartado] = useState(false);
+  const visible = Boolean(error) && (puntero || foco) && !descartado;
+  useEffect(() => {
+    if (!visible) return;
+    // En captura y con `preventDefault`: el diálogo no se cierra con el Esc que solo descarta el mensaje.
+    const alTecla = (evento: KeyboardEvent) => {
+      if (evento.key !== 'Escape') return;
+      evento.preventDefault();
+      setDescartado(true);
+    };
+    document.addEventListener('keydown', alTecla, true);
+    return () => document.removeEventListener('keydown', alTecla, true);
+  }, [visible]);
+  useEffect(() => setDescartado(false), [error]);
   return (
     <>
       <label className="block space-y-1.5">
@@ -45,6 +63,18 @@ export function Field({
         {/* El mensaje visible sale del atributo con CSS (`.nx-campo-error::after`): no añade texto a la etiqueta. */}
         <span
           data-mensaje-error={error || undefined}
+          data-mensaje-visible={visible ? '' : undefined}
+          onPointerEnter={() => setPuntero(true)}
+          onPointerLeave={() => {
+            setPuntero(false);
+            if (!foco) setDescartado(false);
+          }}
+          onFocus={() => setFoco(true)}
+          onBlur={(evento) => {
+            if (evento.currentTarget.contains(evento.relatedTarget)) return;
+            setFoco(false);
+            if (!puntero) setDescartado(false);
+          }}
           className={`relative block space-y-1.5 ${
             error ? 'nx-campo-error [&>input]:pr-11 [&>textarea]:pr-11 [&>select]:pr-16 [&>select+span]:right-9' : ''
           }`}
