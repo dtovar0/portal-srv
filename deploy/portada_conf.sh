@@ -54,3 +54,16 @@ decidir_portada_instalador() {
   leer_portada_env "$archivo_env"
 }
 
+
+# Instalador: la opción de línea de comandos (--con-portada/--sin-portada/
+# --portada) se guarda en el .env, porque el build del frontend lee
+# PORTADA_ACTIVA de ahí; sin opción se respeta el valor del .env.
+aplicar_portada_instalador() {
+  local opcion_cli="${1:-}"
+  local archivo_env="${2:-.env}"
+
+  if [ -n "$opcion_cli" ]; then
+    fijar_portada_env "$archivo_env" "$opcion_cli"
+  fi
+  leer_portada_env "$archivo_env"
+}
