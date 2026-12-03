@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Versión | 3.5 (2026-12-03) |
+| Versión | 4.0 (2026-12-03) |
 | Proveedor | backend (FNC-064; cliente FNC-040, FNC-041; v2: FNC-138) |
 | Consumidores | web (FNC-069; pantalla DIS-019; v2: FNC-139) |
 | Solicitudes | — |
@@ -64,12 +64,53 @@ Lo lee el generador y la validación del formulario web (sin valores fijos en el
 - Otros errores: `400 cuenta_no_es_del_directorio` (cuenta local), `404` (no existe), `409 cuenta_no_encontrada_en_directorio`.
 - Respuesta `200 {"status": "success", "entrega": {"estado": "enviadas" | "pendientes"}}`; nunca lleva contraseña, enlace ni código. Auditoría «ADMIN: ROTAR CONTRASEÑA» sin secretos.
 
+## Baja de cuentas (v4, FNC-241)
+Sustituye al `409 usuario_con_historial` de v3.5 (**cambio de comportamiento**, decisión del dueño 2026-12-03: las cuentas con historial sí se eliminan). Alcance, `409` a sí mismo y `403` a la cuenta maestra no cambian.
+
+| Método y ruta | Usuario | Admin (sus áreas) | Admin (ajena) | Superadmin |
+|---|---|---|---|---|
+| `POST /users/<id>/confirmacion-borrado` | 403 | 200 | 404 | 200 |
+| `DELETE /users/<id>` | 403 | 200 / 202 | 404 | 200 / 202 |
+
+- `POST /users/<id>/confirmacion-borrado` (sin cuerpo) → `200 {status, codigo, expira_en, resumen}`:
+  - `codigo`: 6 caracteres de `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (sin 0/O/1/I/L) que el usuario **escribe**; el servidor guarda solo su HMAC, atado al actor y a la cuenta;
+  - `expira_en`: ISO 8601 UTC (`...Z`); vigencia 300 s (`VIGENCIA_CODIGO_SEGUNDOS`); de un solo uso; pedir otro reemplaza el anterior;
+  - `resumen`: `{accesos_activos: N}`, lo que se revocará;
+  - mismas reglas de alcance que `DELETE` (`404`, `409` a sí mismo, `403` cuenta maestra).
+- `DELETE /users/<id>` acepta `{"codigo": "..."}` (único campo permitido; otro → `400 campo_no_permitido`).
+- **Código:** se exige solo si la cuenta tiene algún acceso (de cualquier estado) o solicitud. Sin nada se borra directo, sin código.
+  - Falta, vacío o solo espacios → `409 confirmacion_requerida` con `resumen` (el cliente pide el código y muestra qué se revocará).
+  - Incorrecto, vencido, ya usado, de otro actor o de otra cuenta → `422 validacion` con `fields.codigo`.
+  - 5 fallos (`MAX_INTENTOS_CODIGO`) invalidan el código.
+
+| Respuesta de `DELETE` | Cuándo |
+|---|---|
+| `200 {status: "success", eliminado: true}` | La baja ya se aplicó |
+| `202 {status: "accepted", eliminacion_pendiente: true, revocaciones: N}` | Hay `N` revocaciones en curso; la cuenta queda inactiva y la baja se aplica al terminar la última |
+
+- Antes de la baja, las solicitudes `pendiente` se rechazan por el sistema («La cuenta fue eliminada.») y los accesos que ocupan una plataforma se revocan con el motivo `cuenta_eliminada` (mismo mecanismo que FNC-152 y FNC-235): salen de los grupos LDAP y los conectores borran sus cuentas externas. Plataformas sin conector: revocación inmediata.
+- Accesos `en_proceso` con conector: se revocan al confirmarse su otorgamiento. `fallido` con conector → `409 acceso_fallido`; `fallo_revocacion` → `409 revocacion_fallida` (sin cambios).
+- Si una revocación falla definitivamente, la cuenta **no** se da de baja y sigue inactiva: `ManagedUser.deletion_error` trae el motivo. Al reintentar el trabajo con éxito, la baja se completa sola.
+- **Con historial → baja lógica:** la fila se conserva con `deleted_at`; el historial (accesos, solicitudes, auditoría) queda intacto y muestra el nombre y correo originales. `email` pasa a `eliminada-<id>@eliminada.invalid` y el original a `deleted_email`, así el correo queda libre para un alta nueva. Se quitan contraseña, vínculo OIDC, áreas, plataformas y favoritos; se borran sus notificaciones, entrega de credenciales y códigos. Ya no sale en `GET /users`, estadísticas ni selectores; por id da `404`; su sesión se cierra.
+- **Sin historial → borrado físico;** las columnas de actor (`granted_by`, `revoked_by`, `decided_by`) de lo que otros recibieron quedan en NULL.
+- Auditoría: «ELIMINAR USUARIO (PENDIENTE): correo» al aceptar un `202` y «ELIMINAR USUARIO: correo» al aplicarse la baja (por el sistema si fue al terminar las revocaciones).
+- **Admin de área:** si la cuenta tiene accesos o solicitudes en plataformas de áreas que no administra, `POST .../confirmacion-borrado` y `DELETE` responden `404` (la baja revoca como el sistema y no se salta su alcance); solo el superadmin la elimina.
+- Una cuenta eliminada da `404` en `PUT /users/<id>`, `PUT .../managed-areas`, `POST .../rotar-contrasena` y `DELETE`; una baja repetida o simultánea también (`404`).
+- **El acceso por el IdP no se quita:** si la persona sigue en un grupo autorizado de Authelia, su siguiente login OIDC crea una cuenta **nueva** (sin el historial ni los accesos de la eliminada). Para sacar a alguien del portal hay que quitarlo de los grupos o desactivar la cuenta en lugar de eliminarla.
+- Directorio LDAP: sin cambios; la baja no borra la entrada de la persona (nunca lo hizo), solo la saca de los grupos por la revocación.
+- `ManagedUser` agrega `deletion_pending` (bool) y `deletion_error` (string o `null`): cuenta con baja en curso y su motivo si falló.
+
 ## Errores
 | HTTP | `code` | Mensaje |
 |---|---|---|
 | 409 | `uid_duplicado` | Ese identificador ya existe en el directorio o en el portal. |
 | 409 | `correo_duplicado` | El correo ya está registrado. |
-| 409 | `usuario_con_historial` | `DELETE /users/<id>` (v3.5): El usuario tiene historial registrado (accesos, solicitudes u otros datos): desactívalo en lugar de eliminarlo. |
+| 409 | `confirmacion_requerida` | `DELETE /users/<id>` (v4) sin `codigo` y con accesos o solicitudes: La cuenta tiene accesos o solicitudes: se revocarán sus accesos y la cuenta se dará de baja (el historial se conserva). Pide el código de confirmación y escríbelo para eliminarla. Trae `resumen` |
+| 409 | `revocacion_fallida` | `DELETE` (v4): Hay una revocación de acceso fallida: reintenta el trabajo en Ejecuciones y la cuenta se eliminará al terminar. |
+| 409 | `acceso_fallido` | `DELETE` (v4): Hay un acceso fallido sin resolver: reintenta o resuélvelo en Ejecuciones antes de eliminar la cuenta. |
+| 409 | `conflicto_de_datos` | `DELETE` (v4, red de seguridad ante un `IntegrityError`): Otros datos dependen de la cuenta y no se pudo eliminar. |
+| 409 | `estado_invalido` | `DELETE` (v4): un acceso cambió de estado a la vez (revocación simultánea); reintenta |
+| 422 | `validacion` | `DELETE` (v4): `fields.codigo`: «El código es incorrecto, venció o ya se usó. Pide uno nuevo.» |
 | 422 | `validacion` | `fields.uid`: "Usa minúsculas, números, punto, guion o guion bajo." |
 | 422 | `validacion` | `fields.password` (v2): "Es obligatoria.", "Entre {min} y {max} caracteres.", "Falta al menos una mayúscula / minúscula / un número / un símbolo.", "Usa solo letras, números y los símbolos permitidos." |
 | 422 | `validacion` | `fields.password` (v2): "El directorio rechazó la contraseña por su política de seguridad." (rechazo de `ppolicy`; sin el texto del servidor; no se crea nada) |
@@ -133,3 +174,4 @@ Solo superadmin (resto: 401/403). Fuente única: variables `LDAP_*` (ADR-004); s
 | 3.3 | 2026-11-25 | FNC-206 (**aditivo**): `503 sin_permiso_en_directorio` cuando LDAP rechaza por permisos (alta de cuenta y rotación); antes `directorio_no_disponible`. `last_error` de la entrega puede ser `sin_permiso_en_directorio` (no se reintenta). Cliente sin cambios obligatorios: ya trata cualquier `503` como error |
 | 3.4 | 2026-12-01 | FNC-223: `GET /users` agrega `platforms` (accesos `activo` por cuenta, dentro del alcance) para la columna Plataformas de Gestión > Usuarios (DIS-168). Aditivo |
 | 3.5 | 2026-12-03 | FNC-234: `DELETE /users/<id>` responde `409 usuario_con_historial` si la cuenta tiene accesos, solicitudes u otros datos relacionados (antes 500). Cliente sin cambios: ya muestra el mensaje del error |
+| 4.0 | 2026-12-03 | FNC-241: **cambio de comportamiento**: `DELETE /users/<id>` ya no responde `409 usuario_con_historial`; elimina la cuenta (baja lógica con historial, física sin él), con `200`/`202`, código de confirmación (`POST /users/<id>/confirmacion-borrado`, solo con accesos o solicitudes) y `409 confirmacion_requerida`; `ManagedUser` agrega `deletion_pending` y `deletion_error`. Migración 0027. Web: DIS-172 |

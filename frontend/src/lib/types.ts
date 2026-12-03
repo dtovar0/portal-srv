@@ -133,6 +133,27 @@ export interface ManagedUser {
     bg_color: string | null;
     level: 'usuario' | 'admin';
   }[];
+  /** Baja en curso: cuenta inactiva hasta que terminen las revocaciones (usuarios-directorio.md v4, FNC-241). */
+  deletion_pending?: boolean;
+  /** Motivo por el que la baja pendiente no avanzó; `null` o ausente: sin fallo. */
+  deletion_error?: string | null;
+}
+
+/** `POST /users/<id>/confirmacion-borrado`: código que se escribe para confirmar la baja. */
+export interface CodigoBaja {
+  status: string;
+  codigo: string;
+  /** ISO 8601 UTC; vigencia de 300 s. */
+  expira_en: string;
+  resumen: { accesos_activos: number };
+}
+
+/** `DELETE /users/<id>`: `200 {eliminado}` o `202 {eliminacion_pendiente, revocaciones}`. */
+export interface RespuestaBajaUsuario {
+  status: string;
+  eliminado?: boolean;
+  eliminacion_pendiente?: boolean;
+  revocaciones?: number;
 }
 
 export type CredentialsStatus = 'enviadas' | 'pendientes';

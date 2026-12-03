@@ -15,7 +15,7 @@ def _fecha_utc(valor):
 
 
 def _persona(cuenta):
-    return {'id': cuenta.id, 'name': cuenta.nombre or cuenta.email}
+    return {'id': cuenta.id, 'name': cuenta.nombre or cuenta.email_mostrado}
 
 
 def _actores(accesos):
@@ -33,8 +33,8 @@ def acceso_publico(acceso, actores, con_trabajo=True):
         'status': acceso.status,
         'level': acceso.level,
         'origin': acceso.origin,
-        'user': {'id': usuario.id, 'name': usuario.nombre or usuario.email,
-                 'email': usuario.email} if usuario else None,
+        'user': {'id': usuario.id, 'name': usuario.nombre or usuario.email_mostrado,
+                 'email': usuario.email_mostrado} if usuario else None,
         'platform': {'id': plataforma.id, 'name': plataforma.name,
                      'integration_type': plataforma.integration_type} if plataforma else None,
         'area': {'id': area.id, 'name': area.name} if area else None,

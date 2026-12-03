@@ -36,6 +36,16 @@ class User(db.Model, UserMixin):
     is_active = db.Column(db.Boolean, default=True)
     created_at = db.Column(db.DateTime, default=datetime.now)
     last_login_at = db.Column(db.DateTime, nullable=True)
+    # Baja con accesos por revocar (FNC-241, migración 0027): desde cuándo está
+    # «eliminación pendiente» (la cuenta queda inactiva) y, si una revocación
+    # falló, el motivo visible. Nulos = la cuenta no está en baja.
+    eliminacion_solicitada_at = db.Column(db.DateTime, nullable=True)
+    eliminacion_error = db.Column(db.String(255), nullable=True)
+    # Baja lógica de una cuenta con historial (FNC-241): cuándo se eliminó y su
+    # correo original (`email` pasa a una forma que no choca con la restricción
+    # única y deja libre el correo); el historial muestra el original.
+    deleted_at = db.Column(db.DateTime, nullable=True)
+    deleted_email = db.Column(db.String(120), nullable=True)
     
     # Relationships
     areas = db.relationship('Area', secondary='user_areas', backref=db.backref('area_users', lazy=True))
@@ -58,6 +68,11 @@ class User(db.Model, UserMixin):
     responsiva_firmada_at = db.Column(db.DateTime, nullable=True)
     responsiva_version = db.Column(db.String(20), default='1.0', nullable=False)
     
+    @property
+    def email_mostrado(self):
+        """Correo para mostrar en el historial: el original si está eliminada."""
+        return self.deleted_email or self.email
+
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)
         

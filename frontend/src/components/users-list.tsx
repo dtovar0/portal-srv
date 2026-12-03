@@ -4,9 +4,10 @@
 
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
-import { eliminarEnLote, mensajeLoteParcial } from '@/lib/eliminar-en-lote';
+import { avisosDeLote, darDeBaja, darDeBajaEnLote, mensajeBajaPendiente, type ResultadoBaja } from '@/lib/baja-usuarios';
+import { mensajeLoteParcial } from '@/lib/eliminar-en-lote';
 import { useAsync } from '@/lib/use-async';
-import type { DirectoryUser, ManagedUser } from '@/lib/types';
+import type { CodigoBaja, DirectoryUser, ManagedUser } from '@/lib/types';
 import { DataTable, type DataColumn } from './data-table';
 import { Button, ConfirmDialog } from './form';
 import { Icono } from './icono';
@@ -15,6 +16,7 @@ import { PageHeader } from './page-header';
 import { useSession } from './session-provider';
 import { Badge, ErrorNote, RegionDeAviso } from './ui';
 import { AdminAreasDialog, RemoveAdminDialog } from './users/admin-role-dialog';
+import { BajaConCodigoDialog } from './users/baja-con-codigo-dialog';
 import { DirectoryAccountForm } from './users/directory-account-form';
 import { DirectoryPicker } from './users/directory-picker';
 import { PurgePanel } from './users/purge-panel';
@@ -33,6 +35,8 @@ export function UsersList() {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<ManagedUser | null>(null);
   const [removing, setRemoving] = useState<ManagedUser[] | null>(null);
+  /** Cuenta con historial: diálogo con el código que dio el servidor (DIS-172). */
+  const [conCodigo, setConCodigo] = useState<{ user: ManagedUser; codigo: CodigoBaja } | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [directory, setDirectory] = useState(false);
@@ -90,33 +94,77 @@ export function UsersList() {
     }, 0);
   }
 
+  /** Resultado de una baja individual: toast según `200` (eliminada) o `202` (pendiente). */
+  function avisarBaja(user: ManagedUser, resultado: ResultadoBaja) {
+    if (resultado.estado === 'pendiente') {
+      avisar('info', mensajeBajaPendiente(resultado.revocaciones), 'Eliminación pendiente');
+    } else {
+      avisar('success', `Cuenta de ${user.email} retirada.`, 'Usuario eliminado');
+    }
+    setSelectedUserIds((prev) => {
+      const next = new Set(prev);
+      next.delete(user.id);
+      return next;
+    });
+    users.reload();
+  }
+
+  /** Baja de una cuenta: sin historial se elimina; con historial el servidor pide el código (409). */
+  async function removeOne(user: ManagedUser) {
+    const resultado = await darDeBaja(user.id);
+    if (resultado.estado !== 'requiere_codigo') {
+      setRemoving(null);
+      avisarBaja(user, resultado);
+      return;
+    }
+    const codigo = await api.requestUserDeletionCode(user.id);
+    setRemoving(null);
+    setConCodigo({ user, codigo });
+  }
+
+  async function removeMany(lista: ManagedUser[]) {
+    const r = await darDeBajaEnLote(lista);
+    setRemoving(null);
+    setSelectedUserIds((prev) => {
+      const next = new Set(prev);
+      r.eliminadas.forEach((u) => next.delete(u.id));
+      r.pendientes.forEach((p) => next.delete(p.elemento.id));
+      return next;
+    });
+    const avisos = avisosDeLote(r);
+    if (r.error) {
+      const base = r.error instanceof Error ? r.error.message : 'No se pudieron eliminar las cuentas.';
+      const msg = mensajeLoteParcial(r.eliminadas.length, lista.length, [base, ...avisos].join(' '));
+      setProblem(msg);
+      avisar('error', msg, 'Error');
+    } else {
+      if (r.eliminadas.length > 0) {
+        avisar(
+          'success',
+          r.eliminadas.length === 1
+            ? `Cuenta de ${r.eliminadas[0].email} retirada.`
+            : `${r.eliminadas.length} cuentas de usuarios retiradas.`,
+          r.eliminadas.length === 1 ? 'Usuario eliminado' : 'Usuarios eliminados',
+        );
+      }
+      if (avisos.length > 0) avisar('warning', avisos.join(' '), 'Eliminación incompleta');
+    }
+    users.reload();
+  }
+
   async function remove() {
     if (!removing || removing.length === 0) return;
     setBusy(true);
     setProblem(null);
-    const count = removing.length;
     try {
-      const { eliminados, error } = await eliminarEnLote(removing, (u) => api.deleteUser(u.id));
+      if (removing.length === 1) await removeOne(removing[0]);
+      else await removeMany(removing);
+    } catch (error) {
+      // 404, 409 (`revocacion_fallida`, `acceso_fallido`...) o red: el servidor ya redactó el mensaje.
       setRemoving(null);
-      setSelectedUserIds((prev) => {
-        const next = new Set(prev);
-        eliminados.forEach((u) => next.delete(u.id));
-        return next;
-      });
-      if (error) {
-        const base = error instanceof Error ? error.message : 'No se pudieron eliminar las cuentas.';
-        const msg = mensajeLoteParcial(eliminados.length, count, base);
-        setProblem(msg);
-        avisar('error', msg, 'Error');
-      } else {
-        avisar(
-          'success',
-          count === 1
-            ? `Cuenta de ${removing[0].email} retirada.`
-            : `${count} cuentas de usuarios retiradas.`,
-          count === 1 ? 'Usuario eliminado' : 'Usuarios eliminados',
-        );
-      }
+      const msg = error instanceof Error && error.message ? error.message : 'No se pudo eliminar la cuenta.';
+      setProblem(msg);
+      avisar('error', msg, 'Error');
       users.reload();
     } finally {
       setBusy(false);
@@ -322,7 +370,7 @@ export function UsersList() {
           const delDirectorio = esCuentaDelDirectorio(user.auth_source);
 
           return (
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               {/* Estatus de actividad */}
               <Badge
                 tone={user.is_active ? 'success' : 'warning'}
@@ -332,6 +380,19 @@ export function UsersList() {
               >
                 <span className="sr-only">{activeLabel}</span>
               </Badge>
+
+              {/* DIS-172: baja en curso y, si falló una revocación, su motivo. */}
+              {user.deletion_pending ? (
+                <Badge tone="warning" icon="reloj" className="!h-8 !px-3 rounded-lg text-xs font-semibold">
+                  Eliminación pendiente
+                </Badge>
+              ) : null}
+              {user.deletion_pending && user.deletion_error ? (
+                <p className="flex w-full max-w-xs items-start gap-1.5 text-xs font-bold text-error-text">
+                  <Icono nombre="error" tamano="sm" ariaHidden={true} className="mt-0.5 shrink-0" />
+                  <span>No se pudo completar la baja: {user.deletion_error}</span>
+                </p>
+              ) : null}
 
               {/* DIS-166: sin insignia de credenciales; el resultado del envío se avisa por toast al crear. */}
 
@@ -703,6 +764,16 @@ export function UsersList() {
           user={editing} areas={areas.data ?? []} platforms={platforms.data ?? []}
           onClose={() => setEditing(null)}
           onSaved={() => { setEditing(null); users.reload(); }}
+        />
+      ) : null}
+
+      {conCodigo ? (
+        <BajaConCodigoDialog
+          user={conCodigo.user}
+          inicial={conCodigo.codigo}
+          onClose={() => setConCodigo(null)}
+          onBaja={(resultado) => { avisarBaja(conCodigo.user, resultado); setConCodigo(null); }}
+          onError={(mensaje) => { setProblem(mensaje); setConCodigo(null); users.reload(); }}
         />
       ) : null}
 
