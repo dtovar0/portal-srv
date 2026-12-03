@@ -26,7 +26,7 @@ import { useToast } from '../toast';
 import { describedBy, FieldErrorNote, FieldHint, focusFirstError } from './field-notes';
 import { type IntegrationValue } from './platform-integration-fields';
 import {
-  buildPayload, DESCRIPCION_MAX, NOMBRE_MAX, URL_MAX, validate, normalizarEnlaceDirecto,
+  buildPayload, CLAVE_MAX, DESCRIPCION_MAX, NOMBRE_MAX, URL_MAX, proponerClave, validate, normalizarEnlaceDirecto,
 } from './platform-payload';
 import { describeSaveError, MENSAJE_REVISA_CAMPOS } from './platform-save-errors';
 
@@ -74,10 +74,15 @@ const EMPTY: PlatformInput = {
   direct_link: '',
 };
 
+/** DIS-171: ayuda bajo el campo «Clave». */
+export const AYUDA_CLAVE =
+  'Identifica los grupos del directorio (app-{clave}-users / app-{clave}-admins) y el conector en conectores.yaml. Cambiar el nombre visible no la afecta.';
+
 /** Ids de los controles base, en el orden del formulario (foco al primer error). */
 const IDS = {
   name: 'platform-name',
   description: 'platform-description',
+  clave: 'platform-clave',
   direct_link: 'platform-link',
 } as const;
 const ORDEN_CAMPOS = Object.entries(IDS) as [string, string][];
@@ -115,15 +120,20 @@ export function PlatformForm({
           name: platform.name,
           description: platform.description,
           area_id: platform.area_id,
+          clave: platform.clave ?? '',
           direct_link: platform.direct_link ?? '',
           icon: platform.icon || 'plataformas',
           logo_url: platform.logo_url ?? null,
           bg_color: platform.bg_color,
           text_color: platform.text_color,
         }
-      : { ...EMPTY, icon: 'plataformas', area_id: defaultAreaId ?? areas[0]?.id },
+      : { ...EMPTY, clave: '', icon: 'plataformas', area_id: defaultAreaId ?? areas[0]?.id },
   );
   const [integration] = useState<IntegrationValue>(initialIntegration);
+  // DIS-171: en el alta la clave se propone del nombre hasta que la persona la edita a mano.
+  const [claveManual, setClaveManual] = useState(false);
+  // Al editar solo el superadmin la cambia (`403 clave_solo_superadmin`); el admin de área la ve de solo lectura.
+  const claveEditable = !isEdit || isSuperadmin;
   // DIS-133: al editar una plataforma sin enlace, el interruptor nace encendido.
   const [omitirEnlace, setOmitirEnlace] = useState<boolean>(isEdit && !platform?.direct_link);
   const opcionesValidacion = { enlaceObligatorio: !omitirEnlace };
@@ -309,7 +319,7 @@ export function PlatformForm({
     setError(null);
     try {
       const payload = buildPayload(formFinal, integration, initialIntegration,
-        { isEdit, isSuperadmin, currentType });
+        { isEdit, isSuperadmin, currentType, claveActual: platform?.clave });
       const result = platform
         ? await api.updatePlatform(platform.id, payload)
         : await api.createPlatform(payload);
@@ -347,6 +357,7 @@ export function PlatformForm({
       setFieldErrors(view.fields);
       if (
         view.fields.name ||
+        view.fields.clave ||
         view.fields.description ||
         view.fields.direct_link ||
         view.fields.area_id ||
@@ -494,7 +505,14 @@ export function PlatformForm({
                 <TextInput
                   id={IDS.name}
                   value={form.name ?? ''}
-                  onChange={(e) => set('name', e.target.value)}
+                  onChange={(e) => {
+                    const nombre = e.target.value;
+                    setForm((prev) => ({
+                      ...prev,
+                      name: nombre,
+                      ...(isEdit || claveManual ? {} : { clave: proponerClave(nombre) }),
+                    }));
+                  }}
                   placeholder="Nombre de la plataforma"
                   maxLength={NOMBRE_MAX}
                   onKeyDown={(e) => {
@@ -507,6 +525,32 @@ export function PlatformForm({
                 />
               </Field>
               <FieldErrorNote id={`${IDS.name}-error`} message={fieldErrors.name} />
+            </div>
+
+            <div>
+              <Field label="Clave">
+                <TextInput
+                  id={IDS.clave}
+                  value={form.clave ?? ''}
+                  onChange={(e) => {
+                    const clave = e.target.value;
+                    setClaveManual(clave !== '');
+                    set('clave', clave);
+                    if (fieldErrors.clave) setFieldErrors((previos) => ({ ...previos, clave: '' }));
+                  }}
+                  placeholder="Se propone desde el nombre"
+                  maxLength={CLAVE_MAX}
+                  readOnly={!claveEditable}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  {...describedBy([`${IDS.clave}-error`, fieldErrors.clave], [`${IDS.clave}-ayuda`, true])}
+                />
+              </Field>
+              <FieldHint id={`${IDS.clave}-ayuda`}>
+                {claveEditable ? AYUDA_CLAVE : `${AYUDA_CLAVE} Solo el superadmin puede cambiarla.`}
+              </FieldHint>
+              <FieldErrorNote id={`${IDS.clave}-error`} message={fieldErrors.clave} />
             </div>
 
             <div>

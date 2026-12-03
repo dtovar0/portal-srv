@@ -8,7 +8,7 @@ import { ApiError } from '@/lib/api';
 /** Campos que el formulario muestra junto a su control. */
 export const CAMPOS_DEL_FORMULARIO = [
   'name', 'description', 'area_id', 'direct_link',
-  'integration_type', 'ldap_group_user_dn', 'ldap_group_admin_dn',
+  'integration_type', 'ldap_group_user_dn', 'ldap_group_admin_dn', 'clave',
 ] as const;
 
 /** Nombre visible de los campos que no tienen control propio en el formulario. */
@@ -28,6 +28,8 @@ const MENSAJES: Record<string, string> = {
     'No se puede cambiar el tipo, los grupos ni el área con accesos vigentes.',
   grupos_iguales: 'Los grupos de usuario y admin deben ser distintos.',
   grupo_en_uso: 'El grupo ya pertenece a otra plataforma.',
+  clave_solo_superadmin: 'Solo el superadmin puede cambiar la clave de la plataforma.',
+  clave_en_uso: 'Ya existe una plataforma con esa clave.',
 };
 
 const MENSAJE_404 = 'El área o la plataforma ya no está en tu alcance. Recarga la lista.';
@@ -48,9 +50,18 @@ export function describeSaveError(err: unknown): SaveErrorView {
   if (err.code === 'grupos_iguales') {
     return { message: MENSAJES.grupos_iguales, fields: { ldap_group_admin_dn: MENSAJES.grupos_iguales } };
   }
+  const propios = CAMPOS_DEL_FORMULARIO as readonly string[];
+  // 409 `clave_en_uso` y `grupo_en_uso` traen `fields` con el control que choca (FNC-236):
+  // se marca, y el mensaje del servidor (que nombra el grupo o la clave) queda en el campo y el toast usa el del contrato.
+  if (err.code === 'clave_en_uso' || err.code === 'grupo_en_uso') {
+    const marcados: Record<string, string> = {};
+    for (const [campo, mensaje] of Object.entries(err.fields)) {
+      if (propios.includes(campo)) marcados[campo] = mensaje;
+    }
+    return { message: MENSAJES[err.code], fields: marcados };
+  }
   if (err.code && MENSAJES[err.code]) return { message: MENSAJES[err.code], fields: {} };
 
-  const propios = CAMPOS_DEL_FORMULARIO as readonly string[];
   const fields: Record<string, string> = {};
   const otros: string[] = [];
   for (const [campo, mensaje] of Object.entries(err.fields)) {
