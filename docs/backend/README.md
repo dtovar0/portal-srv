@@ -509,7 +509,9 @@ venv/bin/python run.py        # API en el puerto 5001
   venv/bin/pip install -r requirements.txt -r requirements-dev.txt
   venv/bin/pytest                    # solo recoge tests/ (pytest.ini)
   venv/bin/pytest --cov=app          # con cobertura
+  venv/bin/pytest -n auto            # en paralelo (FNC-240): ~4 min en vez de ~27
   ```
+  - Paralelo con `pytest-xdist`: cada prueba debe preparar lo que usa (fixture `app` si necesita conectores registrados, configuración o BD); no depender del orden.
   - `tests/conftest.py`: no carga `.env`, usa valores ficticios (`APP_ENV=development`), BD SQLite temporal por prueba, Redis sin conectar, SMTP y LDAP bloqueados.
   - Fixtures: `app`, `client`, `crear_area`, `crear_plataforma`, `crear_usuario`, `cliente_como(usuario)`, `cliente_de_rol(rol)`, `cliente_admin`, `cliente_admin_area`, `cliente_usuario`.
   - `tests/fabricas.py`: fábricas de áreas, plataformas y usuarios por rol.

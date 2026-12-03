@@ -5,6 +5,9 @@
 
 ## [Sin publicar]
 
+### Pruebas
+- Suite del backend en paralelo con `pytest-xdist` (`pytest -n auto`, ~4-6 min en lugar de ~27); una prueba de conectores ya no depende del orden (FNC-240, 2026-12-03).
+
 ### Agregado
 - Áreas «solo administradores»: `areas.solo_admin` (migración 0025; `PUT/POST /areas` y lectura de áreas lo exponen, solo el superadmin lo cambia, `403 solo_superadmin`). Con el interruptor activo, el área y sus plataformas solo las ven el superadmin y los admins de esa área: no salen en áreas, plataformas, favoritos, catálogo, perfil ni resumen, y por ID dan `404`. Al activarlo se revocan los accesos (motivo `area_solo_admin`, mecanismo de FNC-152) y se rechazan por el sistema las solicitudes pendientes de quien no administra el área; desactivarlo no restaura nada. Contratos `areas-y-roles` 3.6 y `solicitudes` 1.9 (FNC-235, 2026-12-03).
 
