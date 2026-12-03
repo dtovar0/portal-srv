@@ -6,6 +6,7 @@
 ## [Sin publicar]
 
 ### Corregido
+- Instalador: anunciaba siempre la portada ACTIVA (argumentos invertidos) y `--con-portada`/`--sin-portada` no se guardaban en el `.env`; ahora se guardan y el mensaje refleja el valor real (FNC-237, 2026-12-03).
 - Usuarios: eliminar una cuenta con accesos o solicitudes ya no da error 500; responde 409 `usuario_con_historial` y sugiere desactivarla (FNC-234, 2026-12-03; contrato `usuarios-directorio` 3.5).
 
 ### Cambiado

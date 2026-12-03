@@ -554,7 +554,7 @@ note "puertos de loopback: frontend ${WEB_PORT}, backend ${API_PORT}"
 # Portada institucional y presentación de producto (DIS-118)
 # shellcheck source=deploy/portada_conf.sh
 . "$PREFIX/deploy/portada_conf.sh"
-PORTADA_ESTADO="$(decidir_portada_instalador "$PREFIX/.env" "$PORTADA_OPCION")" \
+PORTADA_ESTADO="$(aplicar_portada_instalador "$PORTADA_OPCION" "$PREFIX/.env")" \
     || die "falló la configuración de PORTADA_ACTIVA en el .env"
 if [[ "$PORTADA_ESTADO" == "true" ]]; then
     note "portada institucional: ACTIVA (/portada y presentación disponibles)"
