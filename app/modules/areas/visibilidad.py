@@ -39,9 +39,11 @@ def areas_para_perfil(usuario, areas):
 
 
 def no_admin(usuario, area):
-    """`True` si `usuario` no es superadmin ni admin de `area` (a quien se le
-    quitan los accesos al activar el interruptor)."""
-    return not (is_admin(usuario) or area.id in managed_area_ids(usuario))
+    """`True` si `usuario` no es superadmin ni admin activo de `area` (a quien
+    se le quitan los accesos al activar el interruptor; un admin inactivo
+    cuenta como no admin)."""
+    return not (usuario.is_active
+                and (is_admin(usuario) or area.id in managed_area_ids(usuario)))
 
 
 

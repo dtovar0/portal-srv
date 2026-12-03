@@ -346,3 +346,34 @@ def test_cambiar_el_rol_a_usuario_en_area_solo_admin_no_falla(
 
     assert respuesta.status_code == 200
     assert recargar(automatico.id).status == ESTADO_REVOCANDO
+
+
+# --- Re-auditoría de seguridad ---------------------------------------------
+
+def test_reasignar_areas_no_revela_el_area_oculta_en_la_respuesta(
+        escena, cliente_como):
+    miembro = fabricas.crear_usuario(
+        'usuario', areas=[escena['area']])
+    _activar(escena)
+    miembro.areas.append(escena['otra'])
+    db.session.commit()
+
+    respuesta = cliente_como(escena['admin_otra']).put(
+        f"{A}/users/{miembro.id}/areas",
+        json={'area_ids': [escena['otra'].id]})
+
+    assert respuesta.status_code == 200
+    assert [a['name'] for a in respuesta.get_json()['areas']] == ['Ventas']
+
+
+def test_un_admin_inactivo_pierde_sus_accesos_al_activar(
+        escena, cliente_como, cola_falsa):
+    inactivo = fabricas.crear_usuario(
+        ROLE_AREA_ADMIN, areas=[escena['area']],
+        areas_administradas=[escena['area']], activo=False)
+    acceso = fabricas.crear_acceso(inactivo, escena['plataforma'])
+
+    cliente_como(escena['super']).put(
+        f"{A}/areas/{escena['area'].id}", json={'solo_admin': True})
+
+    assert recargar(acceso.id).status == ESTADO_REVOCANDO

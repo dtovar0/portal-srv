@@ -21,6 +21,7 @@ from app.authz import (can_manage_platform, can_manage_user, is_admin,
                        is_area_admin, managed_area_ids)
 from app.modules.access import errores
 from app.modules.areas.visibilidad import no_admin
+from app.modules.core.models import Area
 from app.modules.access.tipos import (ESTADO_ACTIVO, ESTADO_EN_PROCESO,
                                       ESTADO_FALLIDO, ESTADO_FALLO_REVOCACION,
                                       ESTADO_REVOCADO, ESTADO_REVOCANDO,
@@ -94,8 +95,11 @@ def validar_otorgamiento(actor, usuario, plataforma, origen, regreso=False):
     if usuario is None or plataforma is None:
         raise errores.fuera_de_alcance()
     # FNC-235: en un área «solo admin» solo se otorga a quien la administra.
-    if (plataforma.area is not None and plataforma.area.solo_admin
-            and no_admin(usuario, plataforma.area)):
+    # Se relee con la fila del área bloqueada (PostgreSQL; SQLite lo ignora)
+    # para no competir con el `PUT` que activa el interruptor.
+    area = (Area.query.filter_by(id=plataforma.area_id).with_for_update()
+            .populate_existing().first())
+    if area is not None and area.solo_admin and no_admin(usuario, area):
         raise errores.fuera_de_alcance()
     if origen == ORIGEN_ADMIN_DE_AREA:
         # Lo otorga el sistema (FNC-055) a un admin del área de la plataforma.

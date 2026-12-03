@@ -139,6 +139,8 @@ def update_area(area_id):
     area = _area_gestionable(area_id)
     if area is None:
         return error_response(*NO_ENCONTRADO)
+    # Bloquea la fila del área: el otorgamiento concurrente la relee (FNC-235).
+    db.session.query(Area).filter_by(id=area.id).with_for_update().first()
     valores, error = _entrada(es_alta=False, area=area)
     if error:
         return error

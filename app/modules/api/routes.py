@@ -391,7 +391,8 @@ def set_user_areas(user_id):
     revocar_por_salida(target.id, sorted(antes - {a.id for a in target.areas}))
     db.session.commit()
     return jsonify({'status': 'success',
-                    'areas': [{'id': a.id, 'name': a.name} for a in target.areas]})
+                    'areas': [{'id': a.id, 'name': a.name} for a in
+                              areas_para_perfil(current_user, target.areas)]})
 
 
 # --------------------------------------------------------------------------- #

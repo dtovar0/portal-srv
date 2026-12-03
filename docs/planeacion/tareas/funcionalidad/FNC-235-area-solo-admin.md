@@ -29,6 +29,10 @@
 ## Decisiones y pendientes
 - Cierre de solicitudes por el sistema sin aviso al solicitante (no revelar el área).
 - Una cuenta `admin_area` inactiva no cuenta como admin y pierde sus accesos automáticos al activar.
+- Re-auditoría (SEG-20261203-01): la respuesta de `PUT /users/<id>/areas` filtra las áreas ocultas con `areas_para_perfil`; prueba que falla sin la corrección.
+- Un `admin_area` inactivo cuenta como no admin (`no_admin` exige `is_active`) y pierde sus accesos al activar; prueba.
+- Carrera al activar: `validar_otorgamiento` relee el área con `with_for_update` y el `PUT` que activa bloquea la fila del área (PostgreSQL; SQLite lo ignora). No probado con concurrencia real.
+- Riesgo aceptado: la responsiva muestra los estados de transición (`revocando`/`fallo_revocacion`); es transitorio e historial propio.
 - Pendiente: solicitudes pendientes de quien deja de administrar el área no se cierran (solo accesos).
 - Pendiente (baja): el acceso `en_proceso` queda `activo` un instante antes de revocarse; la revalidación previa al conector queda como mejora.
 - Pendiente: DIS-170 (web), la crea el orquestador.
