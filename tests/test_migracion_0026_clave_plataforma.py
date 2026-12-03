@@ -113,3 +113,32 @@ def test_downgrade_quita_la_columna_y_vuelve_a_subir(motor_vacio):  # noqa: F811
     assert 'clave' not in columnas
     migrar(motor_vacio, command.upgrade, '0026')
     assert _claves(motor_vacio) == ['erp']
+
+
+def test_el_sufijo_salta_las_claves_de_conectores_yaml(
+        motor_vacio, monkeypatch, tmp_path):  # noqa: F811
+    """FNC-239: un sufijo no debe ligar una entrada del YAML sin plataforma."""
+    from app.modules.connectors.scripts_catalogo import limpiar_catalogo
+    from tests.connectors import scripts_apoyo as apoyo
+    ruta, carpeta = apoyo.preparar(tmp_path, apoyo.yaml_zabbix(
+        clave='erp-1', destino=apoyo.HOST, credencial='pokemon/x-api'))
+    monkeypatch.setenv('CONNECTOR_SCRIPTS_FILE', str(ruta))
+    monkeypatch.setattr('app.modules.connectors.scripts_cargador.'
+                        'CARPETA_SCRIPTS', carpeta)
+    limpiar_catalogo()
+    claves = _subir(motor_vacio, [(1, 'ERP', None), (2, 'erp', None)])
+    assert claves == ['erp-2', 'erp-3']
+
+
+def test_si_el_yaml_no_se_puede_leer_se_sigue_con_un_aviso(
+        motor_vacio, monkeypatch, caplog):  # noqa: F811
+    import app.modules.connectors.scripts_catalogo as catalogo
+
+    def roto():
+        raise RuntimeError('x')
+    monkeypatch.setattr(catalogo, 'claves_en_codigo', roto)
+    with caplog.at_level('WARNING', logger='alembic.runtime.migration'):
+        claves = _subir(motor_vacio, [(1, 'ERP', None), (2, 'erp', None)])
+    assert claves == ['erp-1', 'erp-2']
+    assert any('flask conectores validar' in r.getMessage()
+               for r in caplog.records)

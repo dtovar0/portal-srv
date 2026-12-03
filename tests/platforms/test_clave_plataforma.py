@@ -245,3 +245,95 @@ def test_una_carrera_por_la_clave_da_409_y_no_500_al_editar(
     assert r.status_code == 409
     assert r.get_json()['code'] == 'clave_en_uso'
     assert db.session.get(Platform, p.id).clave == 'mia'
+
+
+# --------------------------------------------------------------------------- #
+# Mensaje de grupo repetido (pedido del dueño) y sufijos sin claves del YAML
+# --------------------------------------------------------------------------- #
+
+def _con_directorio(monkeypatch):
+    monkeypatch.setenv('LDAP_PLATFORM_GROUP_TEMPLATE',
+                       'cn=app-{plataforma}-{nivel}')
+    instalar_directorio(monkeypatch)
+
+
+def test_dos_zabbix_en_areas_distintas_dan_409_con_el_grupo(superadmin, area,
+                                                            monkeypatch):
+    _con_directorio(monkeypatch)
+    otra = fabricas.crear_area('Otra área')
+    fabricas.crear_plataforma(otra, nombre='Zabbix', clave='zabbix')
+    r = superadmin.post(f'{A}/platforms', json=_alta(area.id, name='Zabbix'))
+    assert r.status_code == 409, r.get_json()
+    datos = r.get_json()
+    assert datos['code'] == 'clave_en_uso'
+    assert datos['message'] == datos['fields']['clave']
+    assert '«zabbix»' in datos['message']
+    assert 'app-zabbix-users / app-zabbix-admins' in datos['message']
+    assert 'aunque sea otra área' in datos['message']
+    assert 'Otra área' not in datos['message']  # sin datos de otras áreas
+
+
+def test_el_mensaje_de_clave_en_uso_omite_los_grupos_sin_directorio(
+        superadmin, area):
+    fabricas.crear_plataforma(area, nombre='Uno', clave='igual')
+    r = _crear(superadmin, area, name='Dos', clave='igual')
+    assert r.status_code == 409
+    mensaje = r.get_json()['message']
+    assert '«igual»' in mensaje and 'directorio' not in mensaje
+    assert r.get_json()['fields'] == {'clave': mensaje}
+
+
+def test_la_clave_en_uso_al_editar_y_en_la_carrera_trae_el_mensaje(
+        superadmin, area, monkeypatch):
+    from app.modules.platforms import api
+    _con_directorio(monkeypatch)
+    fabricas.crear_plataforma(area, nombre='Zabbix', clave='zabbix')
+    p = fabricas.crear_plataforma(area, nombre='Mia', clave='mia')
+    r = superadmin.put(f'{A}/platforms/{p.id}', json={'clave': 'zabbix'})
+    assert r.status_code == 409 and 'app-zabbix-users' in r.get_json()['message']
+    monkeypatch.setattr(api, '_clave_resuelta', lambda *a, **k: 'zabbix')
+    r = superadmin.put(f'{A}/platforms/{p.id}', json={'clave': 'zabbix'})
+    assert r.status_code == 409
+    assert 'app-zabbix-admins' in r.get_json()['fields']['clave']
+
+
+def test_un_dn_repetido_marca_el_campo_del_dn_que_choca(superadmin, area,
+                                                        monkeypatch):
+    _con_directorio(monkeypatch)
+    otra = fabricas.crear_area('Otra área')
+    fabricas.crear_plataforma(
+        otra, nombre='Otra', clave='otra',
+        ldap_group_admin_dn=f'cn=app-comun-admins,{GRUPOS_BASE_DN}',
+        ldap_group_user_dn=f'cn=app-otra-users,{GRUPOS_BASE_DN}')
+    r = superadmin.post(f'{A}/platforms', json=_alta(
+        area.id, name='Nueva',
+        ldap_group_user_dn=f'cn=app-nueva-users,{GRUPOS_BASE_DN}',
+        ldap_group_admin_dn=f'cn=app-comun-admins,{GRUPOS_BASE_DN}'))
+    assert r.status_code == 409, r.get_json()
+    datos = r.get_json()
+    assert datos['code'] == 'grupo_en_uso'
+    assert list(datos['fields']) == ['ldap_group_admin_dn']
+    assert datos['message'] == (
+        'El grupo app-comun-admins ya lo usa otra plataforma (de esta u otra '
+        'área); los grupos no pueden repetirse.')
+    assert 'Otra' not in datos['message']
+
+
+def test_clave_unica_salta_las_claves_del_yaml(app, entorno_conector,  # noqa: F811
+                                               monkeypatch, tmp_path):
+    from app.modules.platforms.grupos import clave_unica
+    _declarar(monkeypatch, tmp_path, 'zabbix-2')
+    usadas = {'zabbix'}
+    assert clave_unica('Zabbix', usadas) == 'zabbix-3'
+    assert 'zabbix-3' in usadas
+    # Sin choque, la base se conserva aunque sea del YAML (la pone un superadmin).
+    assert clave_unica('Zabbix 2', set()) == 'zabbix-2'
+
+
+def test_la_importacion_masiva_no_toma_un_sufijo_del_yaml(
+        superadmin, area, entorno_conector,  # noqa: F811
+        monkeypatch, tmp_path):
+    _declarar(monkeypatch, tmp_path, 'jira-2')
+    fabricas.crear_plataforma(area, nombre='Otra cosa', clave='jira')
+    assert _bulk(superadmin, area, [('Jira', area)]).status_code == 200
+    assert Platform.query.filter_by(name='Jira').one().clave == 'jira-3'

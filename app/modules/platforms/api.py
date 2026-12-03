@@ -64,16 +64,20 @@ PLATAFORMA_CON_ACCESOS = ('No se puede cambiar el tipo, los grupos, la clave ni 
                           'el área con accesos vigentes.', 409, 'plataforma_con_accesos')
 CLAVE_SOLO_SUPERADMIN = ('Solo el superadmin cambia la clave de la plataforma.',
                          403, 'clave_solo_superadmin')
-CLAVE_EN_USO = ('La clave ya pertenece a otra plataforma.', 409,
-                'clave_en_uso')
 GRUPOS_EN_INACTIVOS = ('Los grupos están en la OU de inactivos o su traslado '
                        'está pendiente: reactiva la plataforma y su área antes '
                        'de cambiar el tipo o los grupos.', 409,
                        'grupos_en_inactivos')
-GRUPO_EN_USO = ('El grupo ya pertenece a otra plataforma.', 409,
-                'grupo_en_uso')
 GRUPOS_IGUALES = ('Los grupos de usuario y admin deben ser distintos.', 409,
                   'grupos_iguales')
+# Los grupos del directorio son únicos sin importar el área (pedido del dueño):
+# el mensaje dice cuáles chocan, sin nombrar la plataforma ni el área ajenas.
+MENSAJE_CLAVE_EN_USO = ('Ya existe una plataforma con la clave «{clave}»{grupos}; '
+                        'los grupos no pueden repetirse aunque sea otra área. '
+                        'Usa otra clave.')
+MENSAJE_GRUPOS_DE_LA_CLAVE = ' (grupos {usuario} / {admin} en el directorio)'
+MENSAJE_GRUPO_EN_USO = ('El grupo {grupo} ya lo usa otra plataforma (de esta u '
+                        'otra área); los grupos no pueden repetirse.')
 AVISO_CLAVE_SIN_RENOMBRAR = 'clave_sin_renombrar_grupos'
 MENSAJE_CLAVE_SIN_RENOMBRAR = ('La clave cambió, pero los grupos del directorio '
                                'no se renombran solos: renómbralos allí o '
@@ -134,7 +138,7 @@ def _area_en_alcance(area_id):
     return area
 
 
-def _clave_resuelta(limpios, alta, plataforma=None):
+def _clave_resuelta(limpios, alta, area, plataforma=None):
     """Clave final de la plataforma (FNC-236): la enviada o, al crear, la
     propuesta del nombre; formato ya validado. Solo el superadmin pone la clave
     de un conector de `conectores.yaml` (FNC-224): si no, un admin de área
@@ -158,7 +162,7 @@ def _clave_resuelta(limpios, alta, plataforma=None):
         Platform.clave == clave,
         Platform.id != (plataforma.id if plataforma else None)).first()
     if ajena is not None:
-        raise Rechazo(error_response(*CLAVE_EN_USO))
+        raise Rechazo(_clave_en_uso(clave, area))
     return clave
 
 
@@ -174,8 +178,8 @@ def _solo_rdn(dn):
     return partes[0] if partes else dn
 
 
-def _grupo_de_otra_plataforma(dns, plataforma_id, rdn_unico=False):
-    """`True` si algún DN ya es grupo de otra plataforma (RDN normalizados).
+def _nivel_con_grupo_de_otra(dns, plataforma_id, rdn_unico=False):
+    """Nivel cuyo DN ya es grupo de otra plataforma (RDN normalizados), o `None`.
 
     Se compara en Python con `mismo_dn` (mayúsculas, escapes, multivalor); el
     filtro SQL solo descarta las plataformas sin grupos.
@@ -186,13 +190,47 @@ def _grupo_de_otra_plataforma(dns, plataforma_id, rdn_unico=False):
                Platform.ldap_group_admin_dn.isnot(None)))
     usados = [dn for p in otras for dn in (p.ldap_group_user_dn,
                                             p.ldap_group_admin_dn) if dn]
+    comparables = {n: dn for n, dn in dns.items() if dn}
     if rdn_unico:
         # Con la OU de inactivos todos los grupos comparten una sola OU: el RDN
         # debe ser único entre plataformas (FNC-163).
-        dns = {n: _solo_rdn(dn) for n, dn in dns.items() if dn}
+        comparables = {n: _solo_rdn(dn) for n, dn in comparables.items()}
         usados = [_solo_rdn(usado) for usado in usados]
-    return any(mismo_dn(dn, usado) for dn in dns.values() if dn
-               for usado in usados)
+    for nivel, dn in comparables.items():
+        if any(mismo_dn(dn, usado) for usado in usados):
+            return nivel
+    return None
+
+
+def _nombre_de_grupo(dn):
+    """Valor del RDN (`cn=app-zabbix-users,...` → `app-zabbix-users`); el RDN
+    de un grupo no es secreto (ya se ve en la API y en el directorio)."""
+    rdn = _solo_rdn(dn)
+    return rdn.split('=', 1)[1] if '=' in rdn else rdn
+
+
+def _grupo_en_uso(nivel, dn):
+    mensaje = MENSAJE_GRUPO_EN_USO.format(grupo=_nombre_de_grupo(dn))
+    return error_response(mensaje, 409, 'grupo_en_uso',
+                          {CAMPOS_DN[nivel]: mensaje})
+
+
+def _clave_en_uso(clave, area):
+    """`409 clave_en_uso` con los grupos que chocarían (si hay directorio) y
+    `fields.clave`; nunca nombra la plataforma ni el área ajenas."""
+    configuracion = grupos.configuracion_directorio()
+    nombres = {}
+    if configuracion is not None:
+        for nivel in (NIVEL_USUARIO, NIVEL_ADMIN):
+            dn = grupos.derivar_dn(configuracion, nivel, clave,
+                                   area.name if area is not None else '')
+            if dn:
+                nombres[nivel] = _nombre_de_grupo(dn)
+    detalle = (MENSAJE_GRUPOS_DE_LA_CLAVE.format(
+        usuario=nombres[NIVEL_USUARIO], admin=nombres[NIVEL_ADMIN])
+        if len(nombres) == 2 else '')
+    mensaje = MENSAJE_CLAVE_EN_USO.format(clave=clave, grupos=detalle)
+    return error_response(mensaje, 409, 'clave_en_uso', {'clave': mensaje})
 
 
 def _resolver_grupos(tipo, dns_pedidos, clave, area, plataforma_id=None):
@@ -223,9 +261,10 @@ def _resolver_grupos(tipo, dns_pedidos, clave, area, plataforma_id=None):
         raise Rechazo(validation_error(errores))
     if mismo_dn(dns[NIVEL_USUARIO], dns[NIVEL_ADMIN]):
         raise Rechazo(error_response(*GRUPOS_IGUALES))
-    if _grupo_de_otra_plataforma(dns, plataforma_id, bool(
-            configuracion.grupos_inactivos_base_dn)):
-        raise Rechazo(error_response(*GRUPO_EN_USO))
+    nivel_repetido = _nivel_con_grupo_de_otra(dns, plataforma_id, bool(
+        configuracion.grupos_inactivos_base_dn))
+    if nivel_repetido is not None:
+        raise Rechazo(_grupo_en_uso(nivel_repetido, dns[nivel_repetido]))
     return configuracion, dns
 
 
@@ -275,7 +314,7 @@ def create_platform():
         datos = _leer_cuerpo()
         area = _area_en_alcance(datos.get('area_id'))
         limpios = _validar(datos, alta=True)
-        clave = _clave_resuelta(limpios, alta=True)
+        clave = _clave_resuelta(limpios, alta=True, area=area)
         configuracion, dns = _resolver_grupos(
             limpios['integration_type'], _dns_pedidos(limpios), clave, area)
     except Rechazo as rechazo:
@@ -314,7 +353,7 @@ def create_platform():
         db.session.rollback()
         if not _es_clave_repetida(error):
             raise
-        return error_response(*CLAVE_EN_USO)
+        return _clave_en_uso(clave, area)
     add_audit_log(Evento.PLATAFORMA_CREADA, status='success',
                   module=MODULO_AUDITORIA, target=plataforma.name,
                   platform_id=plataforma.id, area_id=area.id,
@@ -330,7 +369,7 @@ def create_platform():
         db.session.rollback()
         if not _es_clave_repetida(error):
             raise
-        return error_response(*CLAVE_EN_USO)
+        return _clave_en_uso(clave, area)
     traslado_grupos.despertar(traslados)
     return _respuesta(plataforma, avisos, 201)
 
@@ -396,7 +435,8 @@ def update_platform(platform_id):
         area = (_area_en_alcance(datos['area_id']) if cambia_area
                 else plataforma.area)
         limpios = _validar(datos, alta=False)
-        clave = _clave_resuelta(limpios, alta=False, plataforma=plataforma)
+        clave = _clave_resuelta(limpios, alta=False, area=area,
+                               plataforma=plataforma)
         cambio_grupos = _cambios_de_grupos(
             plataforma, limpios, area, clave or plataforma.clave)
         if cambio_grupos and _grupos_movidos(plataforma):
@@ -453,7 +493,7 @@ def update_platform(platform_id):
         db.session.rollback()
         if not _es_clave_repetida(error):
             raise
-        return error_response(*CLAVE_EN_USO)
+        return _clave_en_uso(clave or plataforma.clave, area)
     traslado_grupos.despertar(traslados)
     if estaba_activa and plataforma.status == ESTADO_INACTIVO:
         _avisar_desactivacion(plataforma)

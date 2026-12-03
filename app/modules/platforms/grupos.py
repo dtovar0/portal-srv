@@ -76,11 +76,17 @@ def clave_por_omision(nombre):
 
 def clave_unica(nombre, usadas):
     """Clave propuesta para `nombre` que no esté en `usadas` (FNC-236): la del
-    nombre o, si ya existe, con sufijo `-2`, `-3`... Sin nombre válido, la de
-    respaldo. Agrega la elegida a `usadas` (para un lote)."""
+    nombre o, si ya existe, con sufijo `-2`, `-3`... que además salta las claves
+    de `conectores.yaml` (FNC-239: un sufijo no debe ligar un conector sin
+    dueño). Sin nombre válido, la de respaldo. Agrega la elegida a `usadas`."""
     base = clave_por_omision(nombre) or CLAVE_DE_RESPALDO
     clave, n = base, 1
-    while clave in usadas:
+    reservadas = None
+    while clave in usadas or (reservadas is not None and clave in reservadas):
+        if reservadas is None:
+            # Import diferido: `connectors` importa este módulo.
+            from app.modules.connectors.scripts_catalogo import claves_en_codigo
+            reservadas = claves_en_codigo()
         n += 1
         sufijo = f'-{n}'
         clave = base[:LARGO_CLAVE - len(sufijo)].rstrip('-') + sufijo

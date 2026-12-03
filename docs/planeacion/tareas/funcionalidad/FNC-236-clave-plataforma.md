@@ -23,6 +23,9 @@
 ## Impacto en elementos compartidos
 - `Platform` (modelo y `to_dict`: campo `clave` nuevo), `grupos.derivar_dn` (3.er parámetro: clave), `scripts_catalogo.clave_de` y `plataformas_con_clave`, `POST/PUT /platforms`.
 
+- Mensajes (pedido del dueño): `409 clave_en_uso` dice qué grupos chocan (derivados con la configuración actual; sin directorio se omiten) y `409 grupo_en_uso` el RDN; ambos con `fields` del campo; sin nombrar la plataforma ni el área ajenas (el RDN de un grupo no es secreto: ya lo ve cualquier admin en la API de plataformas de su alcance y en el directorio).
+- FNC-239 (Hecha dentro de esta tarea): el sufijo (migración 0026 y `clave_unica`) salta las claves de `conectores.yaml`, leídas con `claves_en_codigo()` del catálogo de la app; si la migración no puede cargarlo, avisa y sigue: correr `flask conectores validar` tras `db upgrade`.
+
 ## Riesgo aceptado
 - H4: un admin de área puede enumerar claves ajenas por `409 clave_en_uso`; ya ocurría con el nombre y con `grupo_en_uso`. No se cambia.
 

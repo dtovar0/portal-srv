@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Versión | 1.6 (2026-12-03) |
+| Versión | 1.7 (2026-12-03) |
 | Proveedor | backend (FNC-046, FNC-055, FNC-185, FNC-196) |
 | Consumidores | web (FNC-069; pantalla DIS-017) |
 | Solicitudes | — |
@@ -88,8 +88,8 @@ En la misma transacción:
 | 403 | `dn_solo_superadmin` | Solo el superadmin define los grupos del directorio (también al cambiar `integration_type` en `PUT`). |
 | 409 | `plataforma_con_accesos` | No se puede cambiar el tipo, los grupos ni el área con accesos vigentes. |
 | 409 | `grupos_iguales` | Los grupos de usuario y admin deben ser distintos. |
-| 409 | `grupo_en_uso` | El grupo ya pertenece a otra plataforma. |
-| 409 | `clave_en_uso` | La clave ya pertenece a otra plataforma. |
+| 409 | `grupo_en_uso` | «El grupo <rdn> ya lo usa otra plataforma (de esta u otra área); los grupos no pueden repetirse.» Trae `fields` con el campo del DN que choca (`ldap_group_user_dn` o `ldap_group_admin_dn`) (1.7) |
+| 409 | `clave_en_uso` | «Ya existe una plataforma con la clave «zabbix» (grupos app-zabbix-users / app-zabbix-admins en el directorio); los grupos no pueden repetirse aunque sea otra área. Usa otra clave.» Sin directorio se omite el paréntesis. Trae `fields.clave` con el mismo texto; no nombra la plataforma ni el área ajenas (1.7) |
 | 409 | `plataforma_con_accesos` | También al cambiar la `clave` con accesos vigentes (1.6). |
 | 403 | `clave_solo_superadmin` | Solo el superadmin cambia la clave de la plataforma. |
 | 422 | `validacion` | `fields.direct_link`: "Usa una dirección https://." · `fields.ldap_group_user_dn`: "El grupo debe estar en la OU de plataformas." · `fields.clave`: "Usa solo minúsculas, números y guiones (sin espacios, sin guion al inicio o al final ni dobles), hasta 50 caracteres." (también si el nombre no permite proponerla, o es de un conector en código) |
@@ -124,3 +124,4 @@ En la misma transacción:
 | 1.5 | 2026-11-24 | FNC-196 (dueño): grupos siempre y conector adicional. `integration_type` informativo; las plataformas `conector` aceptan y derivan DN; plantilla por omisión; `409 plataforma_sin_conector` retirado de `PUT /platforms/<id>/connector`. Sin cambios de forma |
 | 1.6 | 2026-12-03 | FNC-236 (dueño): campo `clave` (lectura y escritura) como fuente única de los DN de grupos y del conector; `403 clave_solo_superadmin`, `409 clave_en_uso`, aviso `clave_sin_renombrar_grupos`. Migración 0026 rellena las existentes. Aditivo |
 | 1.6 | 2026-12-03 | FNC-236 (auditoría): cambiar la `clave` con `active_grants > 0` da `409 plataforma_con_accesos`; carrera en la unicidad → `409 clave_en_uso`. La migración 0026 rellena con `identificador(name)` (sufijo a todas las repetidas). Sin cambios de forma |
+| 1.7 | 2026-12-03 | FNC-236 (dueño): los grupos son únicos sin importar el área; `409 clave_en_uso` y `409 grupo_en_uso` dicen qué grupo choca (sin datos de otras áreas) y traen `fields` para marcar el campo. Aditivo |
