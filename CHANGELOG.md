@@ -5,6 +5,9 @@
 
 ## [Sin publicar]
 
+### Corregido
+- Usuarios: eliminar una cuenta con accesos o solicitudes ya no da error 500; responde 409 `usuario_con_historial` y sugiere desactivarla (FNC-234, 2026-12-03; contrato `usuarios-directorio` 3.5).
+
 ### Cambiado
 - Conectores: en `conectores.yaml` el campo `destino` se llama `host` y acepta la URL con o sin `https://` (sin esquema = HTTPS; `http://` se rechaza) (FNC-233, 2026-12-03; contrato 1.12).
 - Conectores: `conectores/conectores.yaml` pasa a ser el archivo real de cada instalación (fuera de git, rechazado por el pre-commit) y el repositorio lleva la plantilla `conectores/conectores.example.yaml`; `credencial` acepta también valores (`{token}`, `{usuario, password}`, `{usuario, token}`) además de la referencia del gestor; valores `<...>` de plantilla sin llenar dejan la entrada activa mal configurada; los valores nunca se muestran ni se registran; aviso si el archivo con credenciales es legible por grupo u otros; el instalador lo crea desde la plantilla solo si no existe (600). Contrato `conectores-y-ejecuciones` 1.11 (FNC-229, 2026-12-02).
