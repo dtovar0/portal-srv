@@ -56,7 +56,7 @@ Convenciones comunes: [README.md](README.md). Cambia `POST /platforms`, `PUT /pl
 - Si a una plataforma le faltan los DN (p. ej. heredada), al otorgar un acceso se derivan y se guardan; la migración `0021` rellena los existentes si `LDAP_GROUPS_BASE_DN` está en el entorno.
 - Todo DN se valida bajo la OU de grupos de plataforma, comparando RDN normalizados (SEC-LDAP-04) → si no, 422.
 - Si el grupo no existe en el directorio, la plataforma se guarda y la respuesta trae un aviso (los grupos los crea el administrador del directorio en v1).
-- Cambiar `integration_type` o los DN con `active_grants > 0` → 409.
+- Cambiar `integration_type`, los DN o la `clave` con `active_grants > 0` → 409.
 - Cambiar `area_id` → 409 solo con accesos vigentes que no sean `admin_de_area`. Los automáticos se resincronizan en la misma transacción: los de quien no administra la nueva área pasan a `revocando` (motivo `ya_no_administra_el_area`) y los admins de la nueva reciben el suyo de nivel `admin` `en_proceso` (FNC-055, FNC-185; decisión del orquestador, pendiente de validar en la prueba de concepto).
 
 ### Alta por un admin (decisión del dueño, P6)
@@ -90,6 +90,7 @@ En la misma transacción:
 | 409 | `grupos_iguales` | Los grupos de usuario y admin deben ser distintos. |
 | 409 | `grupo_en_uso` | El grupo ya pertenece a otra plataforma. |
 | 409 | `clave_en_uso` | La clave ya pertenece a otra plataforma. |
+| 409 | `plataforma_con_accesos` | También al cambiar la `clave` con accesos vigentes (1.6). |
 | 403 | `clave_solo_superadmin` | Solo el superadmin cambia la clave de la plataforma. |
 | 422 | `validacion` | `fields.direct_link`: "Usa una dirección https://." · `fields.ldap_group_user_dn`: "El grupo debe estar en la OU de plataformas." · `fields.clave`: "Usa solo minúsculas, números y guiones (sin espacios, sin guion al inicio o al final ni dobles), hasta 50 caracteres." (también si el nombre no permite proponerla, o es de un conector en código) |
 
@@ -122,3 +123,4 @@ En la misma transacción:
 | 1.4 | 2026-11-24 | FNC-185 (dueño): el acceso automático del admin es de nivel `admin`; al dejar de administrar baja a `usuario` y se conserva. Sin cambios de forma |
 | 1.5 | 2026-11-24 | FNC-196 (dueño): grupos siempre y conector adicional. `integration_type` informativo; las plataformas `conector` aceptan y derivan DN; plantilla por omisión; `409 plataforma_sin_conector` retirado de `PUT /platforms/<id>/connector`. Sin cambios de forma |
 | 1.6 | 2026-12-03 | FNC-236 (dueño): campo `clave` (lectura y escritura) como fuente única de los DN de grupos y del conector; `403 clave_solo_superadmin`, `409 clave_en_uso`, aviso `clave_sin_renombrar_grupos`. Migración 0026 rellena las existentes. Aditivo |
+| 1.6 | 2026-12-03 | FNC-236 (auditoría): cambiar la `clave` con `active_grants > 0` da `409 plataforma_con_accesos`; carrera en la unicidad → `409 clave_en_uso`. La migración 0026 rellena con `identificador(name)` (sufijo a todas las repetidas). Sin cambios de forma |

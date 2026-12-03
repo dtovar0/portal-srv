@@ -13,7 +13,7 @@ Orden de las comprobaciones en `POST` y `PUT`:
    llega, protegida si es de un conector en código (`422`) y única (`409
    clave_en_uso`, FNC-236).
 5. Grupos: base, derivación y que sean distintos (`422`, `409 grupos_iguales`).
-6. Con accesos vigentes no cambian el tipo ni los grupos (`409`); tampoco el
+6. Con accesos vigentes no cambian el tipo, los grupos ni la clave (`409`); tampoco el
    área, salvo los accesos automáticos de los admins (FNC-055).
 7. Comprobación en el directorio (avisos, nunca error) y guardado con su
    auditoría en la misma transacción (SEC-AUD-06).
@@ -24,6 +24,7 @@ import os
 import logging
 from flask import Blueprint, jsonify
 from flask_login import current_user, login_required
+from sqlalchemy.exc import IntegrityError
 
 from app import db
 from app.authz import (any_admin_required, can_manage_area,
@@ -59,8 +60,8 @@ MODULO_AUDITORIA = 'Plataformas'
 
 DN_SOLO_SUPERADMIN = ('Solo el superadmin define los grupos del directorio.',
                       403, 'dn_solo_superadmin')
-PLATAFORMA_CON_ACCESOS = ('No se puede cambiar el tipo, los grupos ni el área '
-                          'con accesos vigentes.', 409, 'plataforma_con_accesos')
+PLATAFORMA_CON_ACCESOS = ('No se puede cambiar el tipo, los grupos, la clave ni '
+                          'el área con accesos vigentes.', 409, 'plataforma_con_accesos')
 CLAVE_SOLO_SUPERADMIN = ('Solo el superadmin cambia la clave de la plataforma.',
                          403, 'clave_solo_superadmin')
 CLAVE_EN_USO = ('La clave ya pertenece a otra plataforma.', 409,
@@ -228,6 +229,11 @@ def _resolver_grupos(tipo, dns_pedidos, clave, area, plataforma_id=None):
     return configuracion, dns
 
 
+def _es_clave_repetida(error):
+    """`True` si el `IntegrityError` es el único de `platforms.clave`."""
+    return 'clave' in str(getattr(error, 'orig', error)).lower()
+
+
 def _comprobar(configuracion, dns):
     if configuracion is None:
         return GRUPOS_SIN_VERIFICAR, []
@@ -302,7 +308,13 @@ def create_platform():
            for campo in CAMPOS_SIMPLES},
     )
     db.session.add(plataforma)
-    db.session.flush()
+    try:
+        db.session.flush()
+    except IntegrityError as error:  # carrera: otra alta tomó la clave
+        db.session.rollback()
+        if not _es_clave_repetida(error):
+            raise
+        return error_response(*CLAVE_EN_USO)
     add_audit_log(Evento.PLATAFORMA_CREADA, status='success',
                   module=MODULO_AUDITORIA, target=plataforma.name,
                   platform_id=plataforma.id, area_id=area.id,
@@ -312,7 +324,13 @@ def create_platform():
                   commit=False)
     sincronizar_plataforma(plataforma)
     traslados = traslado_grupos.conciliar([plataforma])
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError as error:
+        db.session.rollback()
+        if not _es_clave_repetida(error):
+            raise
+        return error_response(*CLAVE_EN_USO)
     traslado_grupos.despertar(traslados)
     return _respuesta(plataforma, avisos, 201)
 
@@ -383,14 +401,15 @@ def update_platform(platform_id):
             plataforma, limpios, area, clave or plataforma.clave)
         if cambio_grupos and _grupos_movidos(plataforma):
             raise Rechazo(error_response(*GRUPOS_EN_INACTIVOS))
-        if ((cambio_grupos and accesos_vigentes(plataforma) > 0)
+        cambia_clave = clave is not None and clave != plataforma.clave
+        if (((cambio_grupos or cambia_clave)
+                and accesos_vigentes(plataforma) > 0)
                 or (cambia_area and accesos_que_impiden_mover(plataforma) > 0)):
             raise Rechazo(error_response(*PLATAFORMA_CON_ACCESOS))
     except Rechazo as rechazo:
         return rechazo.respuesta
 
     avisos = []
-    cambia_clave = clave is not None and clave != plataforma.clave
     antes = _estado_auditado(plataforma)
     previo = _valores(plataforma, CAMPOS_EDITABLES)
     estaba_activa = esta_activa(plataforma)  # FNC-210: ¿se desactiva ahora?
@@ -428,7 +447,13 @@ def update_platform(platform_id):
     # Estado o área distintos: los grupos van a la OU de inactivos o regresan;
     # un traslado fallido se rearma al guardar de nuevo (FNC-163).
     traslados = traslado_grupos.conciliar([plataforma])
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError as error:  # carrera: otra edición tomó la clave
+        db.session.rollback()
+        if not _es_clave_repetida(error):
+            raise
+        return error_response(*CLAVE_EN_USO)
     traslado_grupos.despertar(traslados)
     if estaba_activa and plataforma.status == ESTADO_INACTIVO:
         _avisar_desactivacion(plataforma)

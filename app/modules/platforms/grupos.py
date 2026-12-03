@@ -45,6 +45,7 @@ MENSAJE_DIRECTORIO_NO_DISPONIBLE = ('No se pudo comprobar los grupos en el '
 
 _NO_IDENTIFICADOR = re.compile(r'[^a-z0-9]+')
 SEPARADOR_IDENTIFICADOR = '-'
+CLAVE_DE_RESPALDO = 'plataforma'  # nombre sin ningún carácter válido
 
 
 def configuracion_directorio():
@@ -71,6 +72,20 @@ def clave_por_omision(nombre):
     """Clave propuesta para un nombre visible (FNC-236); vacía si el nombre
     no deja ningún carácter válido."""
     return identificador(nombre)[:LARGO_CLAVE].strip(SEPARADOR_IDENTIFICADOR)
+
+
+def clave_unica(nombre, usadas):
+    """Clave propuesta para `nombre` que no esté en `usadas` (FNC-236): la del
+    nombre o, si ya existe, con sufijo `-2`, `-3`... Sin nombre válido, la de
+    respaldo. Agrega la elegida a `usadas` (para un lote)."""
+    base = clave_por_omision(nombre) or CLAVE_DE_RESPALDO
+    clave, n = base, 1
+    while clave in usadas:
+        n += 1
+        sufijo = f'-{n}'
+        clave = base[:LARGO_CLAVE - len(sufijo)].rstrip('-') + sufijo
+    usadas.add(clave)
+    return clave
 
 
 def _nivel_en_plantilla(plantilla, nivel):

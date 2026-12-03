@@ -8,12 +8,11 @@ from app.modules.platforms.tipos import (GRUPOS_SIN_VERIFICAR, LARGO_DN,
 
 def _clave_por_omision(contexto):
     """Clave de una plataforma creada sin ella (FNC-236): la del nombre."""
-    from app.modules.platforms.grupos import clave_por_omision  # diferido
+    from app.modules.platforms.grupos import (CLAVE_DE_RESPALDO,  # diferido
+                                              clave_por_omision)
     nombre = contexto.get_current_parameters().get('name')
     return clave_por_omision(nombre) or CLAVE_DE_RESPALDO
 
-
-CLAVE_DE_RESPALDO = 'plataforma'
 
 class Area(db.Model):
     __tablename__ = 'areas'

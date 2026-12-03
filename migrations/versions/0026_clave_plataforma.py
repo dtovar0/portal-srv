@@ -3,13 +3,17 @@
 - Agrega `platforms.clave` (50), única y NOT NULL: fuente única de lo técnico
   (grupos del directorio y conector de `conectores.yaml`); el nombre queda solo
   como texto visible.
-- Relleno de las existentes, en orden de id:
-  1. el `cn` del grupo de usuarios guardado, sin el prefijo `app-` ni el sufijo
-     de nivel (`-users`, `-user`, `-usuarios`, `-usuario`), si queda con el
-     formato de clave (minúsculas, dígitos y `-` sueltos, hasta 50);
-  2. si no hay DN o no se puede extraer, el identificador del nombre (ASCII,
-     minúsculas, `-` entre palabras), o `plataforma` si no deja nada;
-  3. si la clave ya la tiene otra, se agrega `-2`, `-3`... (recortando la base).
+- Relleno: conserva EXACTAMENTE la ligadura actual del conector (FNC-224), que
+  es `identificador(name)`. Auditoría de seguridad: tomar la clave del `cn` del
+  grupo podía pasarle el conector del YAML a otra plataforma.
+  1. clave = identificador del nombre (ASCII, minúsculas, `-` entre palabras),
+     recortado a 50; si queda vacío, `plataforma`.
+  2. Si dos o más plataformas dan la misma clave base, **todas** las que
+     chocan reciben sufijo (`-1`, `-2`... por orden de id) y ninguna se queda
+     con la base: la entrada del YAML sigue sin dueño, como antes. El sufijo
+     salta las claves ya tomadas.
+  3. Las plataformas con sufijo se registran en el log de Alembic (id y clave).
+- Los DN guardados no cambian: los grupos del directorio siguen igual.
 - Usa `batch_alter_table` (SQLite recrea la tabla; PostgreSQL y MySQL alteran).
 - Las constantes van copiadas aquí (no se importan del código, que puede cambiar).
 - Al integrar con la 0025 (`areas.solo_admin`), `down_revision` pasa a `'0025'`.
@@ -18,6 +22,7 @@ Revision ID: 0026
 Revises: 0025
 Create Date: 2026-12-03
 """
+import logging
 import re
 import unicodedata
 from typing import Sequence, Union
@@ -36,11 +41,9 @@ COLUMNA = 'clave'
 UNICO = 'uq_platforms_clave'
 LARGO_CLAVE = 50
 CLAVE_DE_RESPALDO = 'plataforma'
-PREFIJO_GRUPO = 'app-'
-SUFIJOS_NIVEL = ('-usuarios', '-usuario', '-users', '-user')
 
-_CN = re.compile(r'\s*cn\s*=\s*((?:[^,\\]|\\.)+)', re.IGNORECASE)
-_CLAVE = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
+registro = logging.getLogger('alembic.runtime.migration')
+
 _NO_IDENTIFICADOR = re.compile(r'[^a-z0-9]+')
 
 
@@ -50,36 +53,40 @@ def _identificador(texto):
     return _NO_IDENTIFICADOR.sub('-', plano).strip('-')
 
 
-def _del_grupo(dn):
-    """Clave que sale del `cn` del grupo de usuarios, o `None`."""
-    encontrado = _CN.match(dn or '')
-    if not encontrado:
-        return None
-    cn = encontrado.group(1).strip().lower()
-    if cn.startswith(PREFIJO_GRUPO):
-        cn = cn[len(PREFIJO_GRUPO):]
-    for sufijo in SUFIJOS_NIVEL:
-        if cn.endswith(sufijo):
-            cn = cn[:-len(sufijo)]
-            break
-    if len(cn) <= LARGO_CLAVE and _CLAVE.fullmatch(cn):
-        return cn
-    return None
-
-
-def clave_inicial(nombre, dn):
-    return (_del_grupo(dn)
-            or _identificador(nombre)[:LARGO_CLAVE].strip('-')
+def clave_base(nombre):
+    return (_identificador(nombre)[:LARGO_CLAVE].strip('-')
             or CLAVE_DE_RESPALDO)
 
 
-def _sin_choque(base, usadas):
-    clave, n = base, 1
-    while clave in usadas:
+def _con_sufijo(base, usadas):
+    n = 0
+    while True:
         n += 1
         sufijo = f'-{n}'
         clave = base[:LARGO_CLAVE - len(sufijo)].rstrip('-') + sufijo
-    return clave
+        if clave not in usadas:
+            return clave
+
+
+def claves_iniciales(filas):
+    """`{id: clave}` de `[(id, nombre)]` en orden de id (ver el docstring)."""
+    bases = {id_: clave_base(nombre) for id_, nombre in filas}
+    cuenta = {}
+    for base in bases.values():
+        cuenta[base] = cuenta.get(base, 0) + 1
+    usadas = {base for base, n in cuenta.items() if n == 1}
+    claves = {}
+    for id_, _ in filas:
+        base = bases[id_]
+        if cuenta[base] == 1:
+            claves[id_] = base
+            continue
+        claves[id_] = _con_sufijo(base, usadas)
+        usadas.add(claves[id_])
+        registro.warning('Plataforma %s: la clave `%s` la daban %s '
+                         'plataformas; recibe `%s`.', id_, base, cuenta[base],
+                         claves[id_])
+    return claves
 
 
 def upgrade() -> None:
@@ -87,11 +94,8 @@ def upgrade() -> None:
                                    nullable=True))
     conexion = op.get_bind()
     filas = conexion.execute(sa.text(
-        f'SELECT id, name, ldap_group_user_dn FROM {TABLA} ORDER BY id')).all()
-    usadas = set()
-    for id_, nombre, dn in filas:
-        clave = _sin_choque(clave_inicial(nombre, dn), usadas)
-        usadas.add(clave)
+        f'SELECT id, name FROM {TABLA} ORDER BY id')).all()
+    for id_, clave in claves_iniciales(filas).items():
         conexion.execute(sa.text(
             f'UPDATE {TABLA} SET {COLUMNA} = :clave WHERE id = :id'),
             {'clave': clave, 'id': id_})

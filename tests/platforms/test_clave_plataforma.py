@@ -171,3 +171,77 @@ def test_el_superadmin_si_pone_la_clave_de_un_conector_en_codigo(
         monkeypatch, tmp_path):
     _declarar(monkeypatch, tmp_path, 'zabbix')
     assert _crear(superadmin, area, name='Zabbix').status_code == 201
+
+
+# --------------------------------------------------------------------------- #
+# Auditoría de seguridad (H2, H3, H5)
+# --------------------------------------------------------------------------- #
+
+def test_cambiar_la_clave_con_accesos_vigentes_da_409(superadmin, area):
+    """H2: las revocaciones irían a otro conector (o a ninguno)."""
+    p = fabricas.crear_plataforma(area, nombre='ERP', clave='erp')
+    fabricas.crear_acceso(fabricas.crear_usuario(areas=[area]), p,
+                          estado='activo')
+    r = superadmin.put(f'{A}/platforms/{p.id}', json={'clave': 'otra'})
+    assert r.status_code == 409
+    assert r.get_json()['code'] == 'plataforma_con_accesos'
+    assert db.session.get(Platform, p.id).clave == 'erp'
+
+
+def test_reenviar_la_misma_clave_con_accesos_no_da_409(superadmin, area):
+    p = fabricas.crear_plataforma(area, nombre='ERP', clave='erp')
+    fabricas.crear_acceso(fabricas.crear_usuario(areas=[area]), p,
+                          estado='activo')
+    r = superadmin.put(f'{A}/platforms/{p.id}',
+                       json={'clave': 'erp', 'name': 'ERP Nuevo'})
+    assert r.status_code == 200, r.get_json()
+
+
+def _bulk(cliente, area, nombres, dry_run=False):
+    return cliente.post(f'{A}/import/bulk', json={
+        'entity': 'platforms', 'dry_run': dry_run, 'records': [
+            {'nombre': n, 'descripcion': 'd', 'area': a.name}
+            for n, a in nombres]})
+
+
+def test_importar_con_una_clave_existente_toma_una_libre(superadmin, area):
+    """H3: antes daba 500 (y el dry_run decía válido)."""
+    fabricas.crear_plataforma(area, nombre='Otra cosa', clave='jira')
+    seco = _bulk(superadmin, area, [('Jira', area)], dry_run=True)
+    real = _bulk(superadmin, area, [('Jira', area)])
+    assert seco.status_code == 200 and seco.get_json()['valid'] == 1
+    assert real.status_code == 200, real.get_json()
+    assert Platform.query.filter_by(name='Jira').one().clave == 'jira-2'
+
+
+def test_importar_el_mismo_nombre_en_dos_areas_da_claves_distintas(
+        superadmin, area):
+    otra = fabricas.crear_area('Otra')
+    r = _bulk(superadmin, area, [('Jira', area), ('Jira', otra)])
+    assert r.status_code == 200, r.get_json()
+    claves = sorted(p.clave for p in Platform.query.filter_by(name='Jira'))
+    assert claves == ['jira', 'jira-2']
+
+
+def test_una_carrera_por_la_clave_da_409_y_no_500_al_crear(
+        superadmin, area, monkeypatch):
+    """H5: otra alta tomó la clave entre la comprobación y el guardado."""
+    from app.modules.platforms import api
+    fabricas.crear_plataforma(area, nombre='Existente', clave='ocupada')
+    monkeypatch.setattr(api, '_clave_resuelta', lambda *a, **k: 'ocupada')
+    r = _crear(superadmin, area, name='Nueva')
+    assert r.status_code == 409
+    assert r.get_json()['code'] == 'clave_en_uso'
+    assert Platform.query.count() == 1
+
+
+def test_una_carrera_por_la_clave_da_409_y_no_500_al_editar(
+        superadmin, area, monkeypatch):
+    from app.modules.platforms import api
+    fabricas.crear_plataforma(area, nombre='Existente', clave='ocupada')
+    p = fabricas.crear_plataforma(area, nombre='Mia', clave='mia')
+    monkeypatch.setattr(api, '_clave_resuelta', lambda *a, **k: 'ocupada')
+    r = superadmin.put(f'{A}/platforms/{p.id}', json={'clave': 'ocupada'})
+    assert r.status_code == 409
+    assert r.get_json()['code'] == 'clave_en_uso'
+    assert db.session.get(Platform, p.id).clave == 'mia'

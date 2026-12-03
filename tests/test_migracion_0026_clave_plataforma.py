@@ -1,5 +1,5 @@
 """Migración 0026 (FNC-236): `platforms.clave` única y NOT NULL, rellenada con
-el `cn` del grupo de usuarios o, si no se puede, con el identificador del nombre."""
+el identificador del nombre (la ligadura actual del conector); las repetidas, todas con sufijo."""
 import importlib
 
 import pytest
@@ -37,40 +37,55 @@ def _subir(motor, plataformas):
     return _claves(motor)
 
 
-def test_rellena_con_el_cn_sin_prefijo_ni_sufijo(motor_vacio):  # noqa: F811
-    claves = _subir(motor_vacio, [
-        (1, 'Contabilidad General', f'cn=app-conta-gral-users,{BASE}'),
-        (2, 'Nómina', f'cn=nomina-usuario,{BASE}'),
-        (3, 'Mesa', f'CN=APP-Mesa-Users,{BASE}'),
-        (4, 'Zabbix', f'cn=zabbix,{BASE}')])
-    assert claves == ['conta-gral', 'nomina', 'mesa', 'zabbix']
-
-
-def test_sin_dn_o_con_cn_invalido_usa_el_identificador_del_nombre(
+def test_la_clave_es_el_identificador_del_nombre_y_no_toca_los_dn(
         motor_vacio):  # noqa: F811
     claves = _subir(motor_vacio, [
-        (1, 'Contabilidad General', None),
-        (2, 'Nómina Ñandú', f'cn=app-con espacio-users,{BASE}'),
-        (3, 'uid raro', 'uid=algo,dc=x'),
+        (1, 'Contabilidad General', f'cn=app-otro-users,{BASE}'),
+        (2, 'Nómina Ñandú', None),
+        (3, 'Zabbix', f'cn=zabbix-operadores,{BASE}'),
         (4, '¡¡', None)])
-    assert claves == ['contabilidad-general', 'nomina-nandu', 'uid-raro',
+    assert claves == ['contabilidad-general', 'nomina-nandu', 'zabbix',
                       'plataforma']
+    with motor_vacio.connect() as c:
+        dns = [f[0] for f in c.execute(text(
+            'SELECT ldap_group_user_dn FROM platforms ORDER BY id'))]
+    assert dns[0] == f'cn=app-otro-users,{BASE}' and dns[3] is None
 
 
-def test_las_colisiones_llevan_sufijo_numerico_por_orden_de_id(
-        motor_vacio):  # noqa: F811
+def test_poc_h1_el_cn_del_grupo_ya_no_decide_la_clave(motor_vacio):  # noqa: F811
+    """Auditoría FNC-236 (H1): el conector `zabbix` era de la plataforma
+    llamada «Zabbix»; el `cn` de otra no se lo quita ni una renombrada lo gana."""
     claves = _subir(motor_vacio, [
-        (1, 'ERP', f'cn=app-erp-users,{BASE}'),
-        (2, 'erp', None),
-        (3, 'Erp', None),
-        (4, 'Otra', f'cn=erp-usuario,{BASE}')])
-    assert claves == ['erp', 'erp-2', 'erp-3', 'erp-4']
+        (1, 'Herramienta B', f'cn=app-zabbix-users,{BASE}'),
+        (2, 'Zabbix', f'cn=app-monitoreo-users,{BASE}')])
+    assert claves == ['herramienta-b', 'zabbix']
+
+
+def test_poc_h1_las_que_chocan_reciben_sufijo_y_ninguna_la_base(
+        motor_vacio, caplog):  # noqa: F811
+    with caplog.at_level('WARNING', logger='alembic.runtime.migration'):
+        claves = _subir(motor_vacio, [
+            (1, 'Zabbix', None), (2, 'ZABBIX', None), (3, 'Zábbix', None),
+            (4, 'ERP', None)])
+    # Ninguna se queda con `zabbix`: la entrada del YAML sigue sin dueño.
+    assert claves == ['zabbix-1', 'zabbix-2', 'zabbix-3', 'erp']
+    assert 'zabbix' not in claves
+    registrado = [r.getMessage() for r in caplog.records]
+    assert len(registrado) == 3 and all('zabbix' in m for m in registrado)
+    assert not any('ERP' in m or 'erp' in m for m in registrado)
+
+
+def test_el_sufijo_salta_claves_ya_tomadas(motor_vacio):  # noqa: F811
+    claves = _subir(motor_vacio, [
+        (1, 'ERP', None), (2, 'erp', None), (3, 'erp-1', None)])
+    assert claves == ['erp-2', 'erp-3', 'erp-1']
 
 
 def test_un_nombre_largo_se_recorta_a_la_clave_maxima(motor_vacio):  # noqa: F811
     claves = _subir(motor_vacio, [(1, 'a' * 60, None), (2, 'a' * 60, None)])
     assert len(claves[0]) == M.LARGO_CLAVE
     assert len(claves[1]) == M.LARGO_CLAVE and claves[1].endswith('-2')
+    assert claves[0].endswith('-1')
     assert claves[0] != claves[1]
 
 

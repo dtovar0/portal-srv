@@ -14,11 +14,17 @@
 ## Cambios
 - `Platform.clave` (50, única, NOT NULL): `[a-z0-9]` y `-` sueltos. `grupos.derivar_dn` usa la clave; `scripts_catalogo.clave_de` compara con `platform.clave`.
 - API: `clave` en lectura y escritura. Al crear se propone `identificador(nombre)` si no llega. `PUT`: solo superadmin (`403 clave_solo_superadmin`; reenviar la actual no cuenta); `409 clave_en_uso`; `422 fields.clave` (formato, sin propuesta posible o clave de un conector en código si el actor no es superadmin). Cambiar la clave agrega el aviso `clave_sin_renombrar_grupos`; no toca los DN.
-- Migración `0026` (`down_revision` provisional `0024`; pasa a `0025` al integrar): relleno desde el `cn` del grupo de usuarios sin `app-` ni sufijo de nivel; si no, `identificador(nombre)`; colisiones con `-2`, `-3`.
+- Migración `0026` (`down_revision` provisional `0024`; pasa a `0025` al integrar). Relleno (auditor-seguridad H1): `identificador(name)` recortado a 50 (`plataforma` si queda vacío), que es la ligadura actual del conector; **no** se usa el `cn` del grupo y los DN no cambian. Si varias dan la misma clave, **todas** reciben sufijo `-1`, `-2`... (por id, saltando claves tomadas) y ninguna se queda con la base, así la entrada del YAML sigue sin dueño; se registran en el log de Alembic (id y clave).
+- `PUT` que cambia la clave con accesos vigentes: `409 plataforma_con_accesos` (H2; era FNC-238, Hecha dentro de esta tarea).
+- Importación masiva y carga demo generan una clave única con sufijo `-2`, `-3` (`grupos.clave_unica`), igual en `dry_run` y real (H3).
+- Carrera: `IntegrityError` de la clave en el guardado de `POST`/`PUT` → rollback y `409 clave_en_uso` (H5).
 - Docs: contratos `plataformas-integracion` 1.6 y `conectores-y-ejecuciones` 1.13, `conectores/README.md`, `GUIA.md`, `conectores.example.yaml`.
 
 ## Impacto en elementos compartidos
 - `Platform` (modelo y `to_dict`: campo `clave` nuevo), `grupos.derivar_dn` (3.er parámetro: clave), `scripts_catalogo.clave_de` y `plataformas_con_clave`, `POST/PUT /platforms`.
+
+## Riesgo aceptado
+- H4: un admin de área puede enumerar claves ajenas por `409 clave_en_uso`; ya ocurría con el nombre y con `grupo_en_uso`. No se cambia.
 
 ## Verificación
 - `tests/platforms/test_clave_plataforma.py`, `tests/test_migracion_0026_clave_plataforma.py`; resultados completos en la bitácora.
