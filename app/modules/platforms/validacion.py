@@ -3,21 +3,30 @@
 Contrato `docs/contratos/plataformas-integracion.md`, sección "Entrada". Cada
 validador devuelve el valor limpio o un mensaje de error para `fields`.
 """
+import re
 from urllib.parse import urlsplit
 
 from app.modules.directory.configuracion import es_ip_literal
-from app.modules.platforms.tipos import CAMPOS_DN, LARGO_DN, TIPOS_INTEGRACION
+from app.modules.platforms.tipos import (CAMPOS_DN, LARGO_CLAVE, LARGO_DN,
+                                         TIPOS_INTEGRACION)
 from app.utils.naming import sanitize_display_name
 
 CAMPOS_PERMITIDOS = frozenset({
     'name', 'description', 'area_id', 'direct_link', 'logo_url', 'icon',
-    'bg_color', 'text_color', 'status', 'integration_type',
+    'bg_color', 'text_color', 'status', 'integration_type', 'clave',
     'create_groups', 'crear_grupos',
     *CAMPOS_DN.values(),
 })
 OBLIGATORIOS_ALTA = ('name', 'description', 'area_id', 'integration_type')
 
 NOMBRE_MIN, NOMBRE_MAX = 2, 100
+# Clave técnica (FNC-236): minúsculas, dígitos y guiones sueltos, sin guion
+# al inicio ni al final.
+CLAVE_MAX = LARGO_CLAVE
+PATRON_CLAVE = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
+MENSAJE_CLAVE = ('Usa solo minúsculas, números y guiones (sin espacios, '
+                 'sin guion al inicio o al final ni dobles), hasta '
+                 f'{CLAVE_MAX} caracteres.')
 DESCRIPCION_MIN, DESCRIPCION_MAX = 1, 1000
 URL_MAX = 255
 # Solo https (SEC-SES-10, SEG-24); http no se justificó (decisión de FNC-046).
@@ -48,6 +57,13 @@ def validar_nombre(valor):
         return None, 'Debe ser texto.'
     return _texto(sanitize_display_name(valor, fallback=''), NOMBRE_MIN,
                   NOMBRE_MAX)
+
+
+def validar_clave(valor):
+    if (not isinstance(valor, str) or len(valor) > CLAVE_MAX
+            or not PATRON_CLAVE.fullmatch(valor)):
+        return None, MENSAJE_CLAVE
+    return valor, None
 
 
 def validar_url(valor):
@@ -120,6 +136,7 @@ VALIDADORES = {
     'description': lambda v: _texto(v, DESCRIPCION_MIN, DESCRIPCION_MAX),
     'area_id': validar_area_id,
     'integration_type': validar_tipo,
+    'clave': validar_clave,
     'create_groups': lambda v: (bool(v), None),
     'crear_grupos': lambda v: (bool(v), None),
     **{campo: validar_url for campo in CAMPOS_URL},

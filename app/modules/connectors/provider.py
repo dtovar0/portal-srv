@@ -3,7 +3,7 @@
 Por cada operación:
 1. Conector de la plataforma (FNC-196: es un paso adicional a los grupos):
    primero el de `conectores/conectores.yaml` si la plataforma está en él
-   (clave = `identificador(nombre)`, FNC-224; inactivo →
+   (clave = `platform.clave`, FNC-224/FNC-236; inactivo →
    `conector_no_disponible`, con problemas → `conector_mal_configurado`); si
    no está, la configuración de la base de datos activa de un tipo registrado;
    si no hay ninguna, error permanente `conector_no_disponible`.

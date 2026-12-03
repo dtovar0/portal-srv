@@ -19,6 +19,9 @@ OPERACION_PROPIA = ('No puedes cambiar tu propio rol.', 403,
                     'operacion_propia')
 ROL_NO_ADMIN = ('El usuario no es administrador de área.', 409,
                 'rol_no_admin')
+SOLO_SUPERADMIN_SOLO_ADMIN = ('Solo el superadmin puede cambiar «solo '
+                              'administradores» en un área.', 403,
+                              'solo_superadmin')
 AREA_DUPLICADA = ('Ya existe un área con ese nombre.', 409, 'area_duplicada')
 AREA_SIN_ADMIN = ('Asigna al menos un administrador antes de activar el '
                   'área.', 409, 'area_sin_admin')

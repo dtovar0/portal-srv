@@ -7,6 +7,8 @@ Decisiones del orquestador (pendientes de validar en la prueba de concepto):
 - Áreas del catálogo: las de `user_areas` del actor; un admin de área ve
   además las que administra, solo para ver (`can_request = false`, RF-03). El
   superadmin ve todas, solo para ver.
+- Las áreas `solo_admin` (FNC-235) quedan fuera, salvo para sus admins y el
+  superadmin (no solicitan: ya administran).
 - Solo plataformas `Activo` de áreas `Activo`.
 - Toda plataforma activa de un área activa es solicitable en ambos niveles
   (FNC-196): el acceso siempre se da por el grupo `app-{plataforma}-{nivel}`
@@ -22,6 +24,7 @@ from app.authz import is_admin, is_area_admin, managed_area_ids
 from app.modules.access.errores import ErrorDeAcceso
 from app.modules.access.models import PlatformAccessGrant
 from app.modules.access.rules import acceso_a_reemplazar
+from app.modules.areas.visibilidad import condicion_area_visible
 from app.modules.access.tipos import (ESTADOS_OCUPANTES, ESTADOS_VIGENTES,
                                       NIVELES)
 from app.modules.access_requests.models import PlatformAccessRequest
@@ -58,7 +61,9 @@ def _consulta(actor, solo_activas=True):
                                    Area.status == ESTADO_ACTIVO)
     ids = areas_del_actor(actor)
     if ids is not None:
-        consulta = consulta.filter(Platform.area_id.in_(ids))
+        # Áreas «solo admin» (FNC-235): fuera para quien no las administra.
+        consulta = consulta.filter(Platform.area_id.in_(ids),
+                                   condicion_area_visible(actor, Platform.area_id))
     return consulta
 
 

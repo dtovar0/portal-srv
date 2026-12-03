@@ -164,7 +164,7 @@ def revocar(ctx):
 Agrégala **inactiva** mientras pruebas. En la plantilla `conectores.example.yaml` (versionada) va con valores de ejemplo; en tu `conectores.yaml` real, con los valores de verdad:
 
 ```yaml
-mesa-de-ayuda:                  # clave de la plataforma
+mesa-de-ayuda:                  # `clave` de la plataforma (no su nombre visible)
   script: mesa_de_ayuda         # conectores/mesa_de_ayuda.py
   host: https://mesa.ejemplo.local   # con o sin https://; http:// no se permite
   credencial:
@@ -261,7 +261,7 @@ Corre: `venv/bin/pytest tests/connectors -q`.
 ## 9. Lista de revisión
 
 - [ ] La plataforma no puede tomar el permiso del grupo LDAP por sí sola (o el conector no repite permisos)
-- [ ] Clave del YAML = clave de la plataforma (`flask conectores validar` sin problemas)
+- [ ] Clave del YAML = `clave` de la plataforma (`flask conectores validar` sin problemas)
 - [ ] La plantilla versionada solo lleva valores de ejemplo (`<...>`); las credenciales reales, solo en el `conectores.yaml` real (600, fuera de git); host en la lista blanca
 - [ ] `validar_params` cierra las claves admitidas
 - [ ] Otorgar y revocar idempotentes; revocar consulta antes de borrar

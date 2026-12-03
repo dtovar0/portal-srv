@@ -10,8 +10,8 @@ apunta a un módulo Python de `conectores/`. Este módulo solo lee y valida la
   YAML común se quedaría en silencio con la última); no se aceptan etiquetas
   de objetos Python.
 - Clave de la plataforma: la misma que usa su grupo del directorio,
-  `identificador(nombre)` de `platforms/grupos.py` (`app-{plataforma}-{nivel}`,
-  FNC-196). La clave del YAML debe estar ya en esa forma canónica.
+  `platform.clave` (FNC-236; `app-{plataforma}-{nivel}`, FNC-196). La clave
+  del YAML debe estar ya en forma canónica (minúsculas, dígitos y `-`).
 - `host`: nombre de host de `CONNECTOR_ALLOWED_HOSTS`, con o sin `https://` (sin esquema = HTTPS; `http://` se rechaza; sin puerto, ruta ni IP);
   `credencial`: referencia del gestor de secretos (mismas reglas que la del
   conector de la base de datos) **o** un objeto con los valores (FNC-229,

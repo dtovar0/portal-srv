@@ -293,25 +293,9 @@ def test_cli_probar_sin_plataforma_con_esa_clave(app, escena):
 
 # --- plataformas con la misma clave (auditor-seguridad H1) -------------------
 
-def test_dos_plataformas_con_la_misma_clave_no_usan_el_conector(escena):
-    escena.declarar(yaml_de_la_escena())
-    fabricas.crear_plataforma(escena.plataforma.area, nombre='ZABBIX',
-                              integration_type=TIPO_CONECTOR, status='Activo')
-    resultado = ProveedorConector().otorgar(operacion(escena, 'otorgar'))
-    assert resultado.motivo == 'conector_mal_configurado'
-    assert escena.transporte.llamadas == []
-
-
-def test_cli_validar_avisa_de_una_clave_ambigua(app, escena):
-    escena.declarar(yaml_de_la_escena())
-    fabricas.crear_plataforma(escena.plataforma.area, nombre='Zábbix',
-                              integration_type=TIPO_CONECTOR, status='Activo')
-    resultado = cli(app, 'validar')
-    assert resultado.exit_code == 1
-    assert 'más de una plataforma' in resultado.output
-
-
-def test_un_admin_de_area_no_toma_un_nombre_del_yaml(escena, cliente_como):
+def test_un_admin_de_area_no_toma_la_clave_del_yaml(escena, cliente_como):
+    """FNC-236: la protección es de la clave; el nombre visible ya es libre.
+    (Dos plataformas con la misma clave ya no existen: la clave es única.)"""
     from app.authz import ROLE_AREA_ADMIN
     escena.declarar(yaml_de_la_escena())
     area = fabricas.crear_area()
@@ -321,17 +305,16 @@ def test_un_admin_de_area_no_toma_un_nombre_del_yaml(escena, cliente_como):
     admin = fabricas.crear_usuario(ROLE_AREA_ADMIN, email='adm@pruebas.local',
                                    areas_administradas=[area])
     cliente = cliente_como(admin)
-    for nombre in ('ZABBIX', ' zábbix '):
-        respuesta = cliente.put(f'/api/v1/platforms/{propia.id}',
-                                json={'name': nombre})
-        assert respuesta.status_code == 422, respuesta.get_json()
-        assert 'name' in respuesta.get_json()['fields']
-    # Otro nombre sí se permite.
+    respuesta = cliente.put(f'/api/v1/platforms/{propia.id}',
+                            json={'clave': 'zabbix'})
+    assert respuesta.status_code == 403  # además, solo el superadmin la cambia
+    # El nombre «Zabbix» es solo visible: se permite y no toma el conector.
     assert cliente.put(f'/api/v1/platforms/{propia.id}',
-                       json={'name': 'Ventas 2'}).status_code == 200
+                       json={'name': 'ZABBIX'}).status_code == 200
+    assert entrada_en_codigo(propia) is None
 
 
-def test_un_admin_de_area_no_crea_una_plataforma_con_un_nombre_del_yaml(
+def test_un_admin_de_area_no_crea_una_plataforma_con_la_clave_del_yaml(
         escena, cliente_como):
     from app.authz import ROLE_AREA_ADMIN
     escena.declarar(yaml_de_la_escena())
@@ -342,3 +325,4 @@ def test_un_admin_de_area_no_crea_una_plataforma_con_un_nombre_del_yaml(
         'name': 'zabbix', 'description': 'x', 'area_id': area.id,
         'integration_type': TIPO_CONECTOR})
     assert respuesta.status_code == 422, respuesta.get_json()
+    assert 'clave' in respuesta.get_json()['fields']

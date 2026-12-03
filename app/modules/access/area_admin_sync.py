@@ -90,6 +90,9 @@ def _nivel_objetivo(cuenta, plataforma):
         return None
     if administra(cuenta, plataforma):
         return NIVEL_AUTOMATICO
+    # FNC-235: en un área «solo admin» quien no la administra no conserva nada.
+    if plataforma.area is not None and plataforma.area.solo_admin:
+        return None
     # Quien ya no administra conserva `usuario` solo si es del área (P1).
     return NIVEL_BASE if pertenece(cuenta, plataforma) else None
 
@@ -113,7 +116,15 @@ def ajustar_nivel(cuenta, plataforma, con_base=False):
     if objetivo is None:
         # Superadmin, cuenta inactiva o sin vínculo con el área: no conserva
         # automáticos (un `admin` desactivado no se queda en el grupo admin).
-        if not administra(cuenta, plataforma):
+        area = plataforma.area
+        if area is not None and area.solo_admin and not administra(
+                cuenta, plataforma):
+            # FNC-235: se revocan todos sus accesos en el área (no solo los
+            # automáticos), con el motivo del interruptor.
+            from app.modules.access.area_solo_admin import MOTIVO_AREA_SOLO_ADMIN
+            from app.modules.access.salida_de_area import revocar_por_salida
+            revocar_por_salida(cuenta.id, [area.id], motivo=MOTIVO_AREA_SOLO_ADMIN)
+        elif not administra(cuenta, plataforma):
             for acceso in _automaticos_vigentes(user_id=cuenta.id,
                                                 platform_id=plataforma.id):
                 _revocar_automatico(acceso)

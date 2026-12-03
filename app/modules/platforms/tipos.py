@@ -26,3 +26,5 @@ CAMPOS_DN = {NIVEL_USUARIO: CAMPO_DN_USUARIO, NIVEL_ADMIN: CAMPO_DN_ADMIN}
 LARGO_TIPO = 20
 LARGO_DN = 512
 LARGO_ESTADO_GRUPOS = 20
+# Clave técnica de la plataforma (FNC-236): grupos del directorio y conector.
+LARGO_CLAVE = 50

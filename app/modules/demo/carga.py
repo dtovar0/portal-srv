@@ -9,6 +9,7 @@ from app.modules.access_requests import catalogo, services as solicitudes
 from app.modules.auth.models import User
 from app.modules.core.models import Area, Platform
 from app.modules.demo import datos
+from app.modules.platforms.grupos import clave_unica
 from app.modules.platforms.tipos import (CAMPO_DN_ADMIN, CAMPO_DN_USUARIO,
                                          NIVEL_ADMIN, NIVEL_USUARIO)
 from app.modules.users.areas_administradas import asignar_areas_administradas
@@ -40,9 +41,10 @@ def _plataforma(definicion, area):
                                           area_id=area.id).first()
     if plataforma is not None:
         return plataforma, EXISTIA
+    usadas = {c for (c,) in Platform.query.with_entities(Platform.clave)}
     plataforma = Platform(
         name=definicion.nombre, description=definicion.descripcion,
-        area_id=area.id,
+        area_id=area.id, clave=clave_unica(definicion.nombre, usadas),
         **{CAMPO_DN_USUARIO: datos.dn_de_grupo(definicion, NIVEL_USUARIO),
            CAMPO_DN_ADMIN: datos.dn_de_grupo(definicion, NIVEL_ADMIN)})
     db.session.add(plataforma)

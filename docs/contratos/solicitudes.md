@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Versión | 1.8 (2026-11-29) |
+| Versión | 1.9 (2026-12-03) |
 | Proveedor | backend (FNC-056, FNC-057) |
 | Consumidores | web (FNC-069; pantallas DIS-013, DIS-014, DIS-015, DIS-131) |
 | Solicitudes | — |
@@ -166,3 +166,4 @@ Decisión del dueño (2026-11-27): se controla desde `.env` (`SOLICITUD_MOTIVO`,
 | 1.6 | 2026-11-28 | FNC-219: `inbox/stats` agrega `pending_by_platform` (pendientes por plataforma, con `area_id`). Campo nuevo, sin cambios de forma en lo existente. Coordinación: FNC-218 (otra sesión) también toca este contrato; quien integre segundo toma la versión siguiente (1.7) y conserva ambas filas |
 | 1.7 | 2026-11-28 | FNC-218: `GET /access-requests/inbox` acepta `status=todas` (sin filtro de estado, más reciente primero) y `q` (búsqueda). Valores nuevos, sin cambios de forma; alcance sin cambio. Historial (`todas`/`aprobada`/`rechazada`) limitado a 7 días y 50 registros (decisión del dueño); `pendiente` sin límite |
 | 1.8 | 2026-11-29 | FNC-221 (dueño): `status=todas` incluye todas las pendientes sin corte por fecha; las decididas siguen limitadas a 7 días; tope 50 sin cambio. Sin cambios de forma |
+| 1.9 | 2026-12-03 | FNC-235 (dueño, **aditivo**): el catálogo y `POST /access-requests` omiten las plataformas de un área `solo_admin` salvo para sus admins (`404` al solicitar). Al activar `solo_admin` las solicitudes `pendiente` del área pasan a `rechazada` por el sistema (`decided_by` nulo, `rejection_reason` «El área pasó a ser solo para administradores.»). Sin cambios de forma |
