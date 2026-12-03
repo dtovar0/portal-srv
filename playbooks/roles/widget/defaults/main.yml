@@ -1,0 +1,6 @@
+# Widget (FNC-231). Sin secretos: van en el vault.
+widget_habilitado: true
+widget_nginx_conf: widget
+# Nombre de host público.
+widget_host: "widget.{{ dominio_base }}"
+widget_upstream: "http://localhost:8080"  # PENDIENTE: puerto interno real

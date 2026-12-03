@@ -1,0 +1,6 @@
+# NetBox (FNC-231).
+- name: NetBox
+  hosts: plataformas
+  become: true
+  roles:
+    - role: netbox

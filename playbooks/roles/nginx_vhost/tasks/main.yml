@@ -1,0 +1,9 @@
+# Despliega el .conf de nginx de una plataforma, valida y recarga (FNC-231).
+- name: Desplegar {{ vhost_nombre }}.conf
+  ansible.builtin.template:
+    src: "{{ vhost_plantilla }}"
+    dest: "{{ nginx_conf_dir }}/{{ vhost_nombre }}.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Validar y recargar nginx

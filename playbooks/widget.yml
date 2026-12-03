@@ -1,0 +1,6 @@
+# Widget (FNC-231).
+- name: Widget
+  hosts: plataformas
+  become: true
+  roles:
+    - role: widget

@@ -1,0 +1,6 @@
+# GitLab (FNC-231).
+- name: GitLab
+  hosts: plataformas
+  become: true
+  roles:
+    - role: gitlab

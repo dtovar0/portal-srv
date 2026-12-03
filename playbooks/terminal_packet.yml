@@ -1,0 +1,6 @@
+# Terminal Packet (JumpServer) (FNC-231).
+- name: Terminal Packet (JumpServer)
+  hosts: plataformas
+  become: true
+  roles:
+    - role: terminal_packet

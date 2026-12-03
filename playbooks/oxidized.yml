@@ -1,0 +1,6 @@
+# Oxidized (FNC-231).
+- name: Oxidized
+  hosts: plataformas
+  become: true
+  roles:
+    - role: oxidized

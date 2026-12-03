@@ -1,0 +1,6 @@
+# NetBox (FNC-231). Sin secretos: van en el vault.
+netbox_habilitado: true
+netbox_nginx_conf: netbox
+# Nombre de host público.
+netbox_host: "netbox.{{ dominio_base }}"
+netbox_upstream: "http://localhost:8080"  # PENDIENTE: puerto interno real

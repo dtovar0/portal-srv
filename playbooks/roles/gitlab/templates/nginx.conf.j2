@@ -1,0 +1,12 @@
+# GitLab (FNC-231). PENDIENTE: pegar aquí el contenido actual de
+# /etc/nginx/conf.d/gitlab.conf y reemplazar los valores fijos por
+# variables ({{ gitlab_host }}, {{ gitlab_upstream }}). Sin IPs.
+server {
+    listen 80;
+    server_name {{ gitlab_host }};
+    location / {
+        proxy_pass {{ gitlab_upstream }};
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}

@@ -1,0 +1,8 @@
+# Semaphore (FNC-231). Sin secretos: van en el vault.
+semaphore_habilitado: true
+semaphore_nginx_conf: semaphore
+# Nombre de host público.
+semaphore_host: "semaphore.{{ dominio_base }}"
+semaphore_upstream: "http://localhost:3010"
+semaphore_datos: "{{ docker_datos_base }}/semaphore"  # PENDIENTE: confirmar ruta de volúmenes
+semaphore_imagen: "semaphoreui/semaphore:latest"  # PENDIENTE: fijar versión (hoy corre :latest)

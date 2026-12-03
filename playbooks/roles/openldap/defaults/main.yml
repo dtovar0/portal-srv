@@ -1,0 +1,2 @@
+# OpenLDAP (FNC-231). Sin secretos: van en el vault.
+openldap_habilitado: true

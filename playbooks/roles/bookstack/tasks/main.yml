@@ -1,0 +1,12 @@
+# BookStack (FNC-231).
+
+# PENDIENTE: instalación y configuración de BookStack (paquetes, base de
+# datos, servicio, integración con LDAP/OIDC).
+
+- name: Nginx de BookStack
+  ansible.builtin.include_role:
+    name: nginx_vhost
+  vars:
+    vhost_nombre: "{{ bookstack_nginx_conf }}"
+    vhost_plantilla: "{{ role_path }}/templates/nginx.conf.j2"
+  when: bookstack_habilitado | bool

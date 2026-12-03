@@ -1,0 +1,12 @@
+# Oxidized (FNC-231). PENDIENTE: pegar aquí el contenido actual de
+# /etc/nginx/conf.d/oxidized.conf y reemplazar los valores fijos por
+# variables ({{ oxidized_host }}, {{ oxidized_upstream }}). Sin IPs.
+server {
+    listen 80;
+    server_name {{ oxidized_host }};
+    location / {
+        proxy_pass {{ oxidized_upstream }};
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}

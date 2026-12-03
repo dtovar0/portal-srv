@@ -1,0 +1,6 @@
+# Airflow (FNC-231). Sin secretos: van en el vault.
+airflow_habilitado: true
+airflow_nginx_conf: airflow
+# Nombre de host público.
+airflow_host: "airflow.{{ dominio_base }}"
+airflow_upstream: "http://localhost:8080"  # PENDIENTE: puerto interno real

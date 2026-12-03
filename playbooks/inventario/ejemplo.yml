@@ -1,0 +1,7 @@
+# Inventario de ejemplo (FNC-231). Copia a inventario/produccion.yml (fuera
+# de git) y pon tus hosts. Solo nombres de host, nunca IPs (lineamientos).
+all:
+  children:
+    plataformas:
+      hosts:
+        pegasus.ejemplo.local:

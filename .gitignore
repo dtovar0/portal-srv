@@ -98,3 +98,8 @@ logs/
 # Conectores en código (FNC-229): el archivo real lleva credenciales; se versiona solo conectores.example.yaml
 conectores/conectores.y*ml*
 !conectores/conectores.example.yaml
+
+# Playbooks (FNC-231): inventarios reales y secretos fuera de git
+playbooks/inventario/*
+!playbooks/inventario/ejemplo.yml
+playbooks/group_vars/all/vault.yml

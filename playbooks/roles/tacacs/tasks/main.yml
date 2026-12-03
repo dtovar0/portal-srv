@@ -1,0 +1,20 @@
+# TACACS+ (FNC-231).
+
+- name: Carpeta de datos de TACACS+
+  ansible.builtin.file:
+    path: "{{ tacacs_datos }}"
+    state: directory
+    mode: "0750"
+  when: tacacs_habilitado | bool
+
+- name: Contenedor tacacs
+  community.docker.docker_container:
+    name: tacacs
+    image: "{{ tacacs_imagen }}"
+    restart_policy: unless-stopped
+    published_ports:
+      - "49:49"  # todas las interfaces (revisar)
+    volumes:
+      - "{{ tacacs_datos }}:/data"  # PENDIENTE: ruta interna real del contenedor
+    # PENDIENTE: variables de entorno; los secretos desde el vault.
+  when: tacacs_habilitado | bool

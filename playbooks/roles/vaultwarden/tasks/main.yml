@@ -1,0 +1,12 @@
+# Vaultwarden (FNC-231).
+
+# PENDIENTE: instalación y configuración de Vaultwarden (paquetes, base de
+# datos, servicio, integración con LDAP/OIDC).
+
+- name: Nginx de Vaultwarden
+  ansible.builtin.include_role:
+    name: nginx_vhost
+  vars:
+    vhost_nombre: "{{ vaultwarden_nginx_conf }}"
+    vhost_plantilla: "{{ role_path }}/templates/nginx.conf.j2"
+  when: vaultwarden_habilitado | bool

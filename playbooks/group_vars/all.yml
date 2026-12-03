@@ -1,0 +1,9 @@
+# Variables comunes (FNC-231). Sin secretos: van en group_vars/all/vault.yml
+# cifrado con ansible-vault (fuera de git).
+dominio_base: ejemplo.local
+nginx_conf_dir: /etc/nginx/conf.d
+# Dirección de loopback del host para publicar puertos de Docker solo en
+# local (se toma de los hechos de Ansible; sin IPs escritas).
+bind_local: "{{ ansible_facts['lo']['ipv4']['address'] }}"
+# Carpeta base de los datos persistentes de los contenedores.
+docker_datos_base: /opt

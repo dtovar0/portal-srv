@@ -1,0 +1,6 @@
+# Semaphore (FNC-231).
+- name: Semaphore
+  hosts: plataformas
+  become: true
+  roles:
+    - role: semaphore
