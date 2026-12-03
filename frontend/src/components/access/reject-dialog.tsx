@@ -11,7 +11,7 @@ import { requestsApi } from '@/lib/access/requests';
 import type { AccessRequest } from '@/lib/access/types';
 import { AlertDialog } from '../alert-dialog';
 import { Field, TextArea } from '../form';
-import { FieldErrorNote, FieldHint, describedBy } from '../platforms/field-notes';
+import { FieldHint, describedBy } from '../platforms/field-notes';
 import { useToast } from '../toast';
 import { NIVELES } from './access-status-badge';
 import { MENSAJE_MOTIVO, MOTIVO_MAX, MOTIVO_MIN, describeDecisionError } from './request-errors';
@@ -98,7 +98,7 @@ export function RejectDialog({
         </p>
 
         <div>
-          <Field label="Motivo del rechazo">
+          <Field label="Motivo del rechazo" error={errorMotivo} errorId={MOTIVO_ERROR_ID}>
             <TextArea
               id={MOTIVO_ID}
               rows={4}
@@ -110,7 +110,6 @@ export function RejectDialog({
             />
           </Field>
           <FieldHint id={PISTA_ID}>{pistaMotivo(texto.length)}</FieldHint>
-          <FieldErrorNote id={MOTIVO_ERROR_ID} message={errorMotivo} />
         </div>
 
         <p className="text-sm text-label">El solicitante verá este motivo.</p>

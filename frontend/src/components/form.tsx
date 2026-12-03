@@ -17,6 +17,12 @@ import { AlertDialog, type AlertDialogProps, type AlertDialogType } from './aler
 export { Drawer, type DrawerProps } from './drawer';
 export { AlertDialog, type AlertDialogProps, type AlertDialogType };
 
+/**
+ * Campo con etiqueta. DIS-173: el error no ocupa altura. Con `error` el control
+ * se marca (`aria-invalid` lo pone quien lo pinta) y aparece un ícono al final
+ * con el mensaje en `title` y en un aviso visible al enfocar o pasar el puntero; el mensaje accesible va en un `sr-only` fuera de la
+ * etiqueta, enlazado con `aria-describedby` (`errorId`). No depende solo del color.
+ */
 export function Field({
   label,
   hint,
@@ -31,20 +37,42 @@ export function Field({
   children: React.ReactNode;
 }) {
   return (
-    <label className="block space-y-1.5">
-      <span className="block text-xs font-bold uppercase tracking-wider text-label">
-        {label}
-      </span>
-      {children}
-      {hint ? (
-        <span className="block text-xs font-normal text-label/85">{hint}</span>
-      ) : null}
+    <>
+      <label className="block space-y-1.5">
+        <span className="block text-xs font-bold uppercase tracking-wider text-label">
+          {label}
+        </span>
+        {/* El mensaje visible sale del atributo con CSS (`.nx-campo-error::after`): no añade texto a la etiqueta. */}
+        <span
+          data-mensaje-error={error || undefined}
+          className={`relative block space-y-1.5 ${
+            error ? 'nx-campo-error [&>input]:pr-11 [&>textarea]:pr-11 [&>select]:pr-16 [&>select+span]:right-9' : ''
+          }`}
+        >
+          {children}
+          {error ? (
+            <>
+              <span
+                title={error}
+                aria-hidden="true"
+                data-campo-error-icono=""
+                className="pointer-events-none absolute right-3 top-3.5 flex size-5 items-center justify-center text-error-text"
+              >
+                <Icono nombre="error" tamano="sm" ariaHidden={true} />
+              </span>
+            </>
+          ) : null}
+        </span>
+        {hint ? (
+          <span className="block text-xs font-normal text-label/85">{hint}</span>
+        ) : null}
+      </label>
       {error ? (
-        <span id={errorId} className="block min-h-5 text-xs font-bold text-error-text">
+        <span id={errorId} className="sr-only">
           {error}
         </span>
       ) : null}
-    </label>
+    </>
   );
 }
 
@@ -232,6 +260,12 @@ export { ButtonLink, type ButtonLinkProps } from './button-link';
  *   `aria-labelledby` al título (H6). Solo se monta tras una acción del
  *   usuario: en el servidor no se pinta.
  */
+/** DIS-173: clase del cuerpo con la altura del paso más alto (tokens `--modal-cuerpo-alto-*`). */
+const CUERPO_ESTABLE = {
+  sm: 'nx-modal-cuerpo-estable-sm',
+  md: 'nx-modal-cuerpo-estable-md',
+  lg: 'nx-modal-cuerpo-estable-lg',
+} as const;
 const ANCHOS_MODAL = {
   md: 'max-w-md',
   lg: 'max-w-lg',
@@ -249,6 +283,7 @@ export function Modal({
   icon,
   size = 'xl',
   cerrable = true,
+  altoEstable,
 }: {
   title: string;
   onClose: () => void;
@@ -263,6 +298,12 @@ export function Modal({
    * (el diálogo decide qué hacer, como avisar que es obligatorio).
    */
   cerrable?: boolean;
+  /**
+   * DIS-173: formularios por pasos. Ancla el modal arriba (`--modal-margen-superior`) y da
+   * al cuerpo la altura del paso más alto (`--modal-cuerpo-alto-<sm|md|lg>`), para que nada
+   * salte al cambiar de paso. Los demás modales siguen centrados.
+   */
+  altoEstable?: 'sm' | 'md' | 'lg';
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const cuerpo = useRef<HTMLDivElement>(null);
@@ -280,7 +321,9 @@ export function Modal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-overlay backdrop-blur-sm p-4 sm:items-center"
+      className={`fixed inset-0 z-50 flex justify-center overflow-y-auto bg-overlay backdrop-blur-sm ${
+        altoEstable ? 'nx-modal-capa-alta px-4 pb-4' : 'items-start p-4 sm:items-center'
+      }`}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -292,7 +335,7 @@ export function Modal({
         aria-labelledby={tituloId}
         aria-describedby={describedBy}
         tabIndex={-1}
-        className={`nx-modal-glass flex w-full ${ANCHOS_MODAL[size] ?? 'max-w-xl'} flex-col overflow-hidden rounded-xl border border-panel-border/90 bg-gradient-to-b from-superficie via-superficie to-superficie-hundida shadow-2xl outline-none`}
+        className={`nx-modal-glass ${altoEstable ? 'nx-modal-alto-estable' : ''} flex w-full ${ANCHOS_MODAL[size] ?? 'max-w-xl'} flex-col overflow-hidden rounded-xl border border-panel-border/90 bg-gradient-to-b from-superficie via-superficie to-superficie-hundida shadow-2xl outline-none`}
       >
         {/* HEADER: Opción 1 - Electric Cobalt & Violet */}
         <div className="flex h-18 shrink-0 items-center justify-between border-b border-superficie/10 bg-gradient-to-r from-primary via-brand to-accent px-6 py-4">
@@ -320,7 +363,7 @@ export function Modal({
         </div>
 
         {/* BODY */}
-        <div ref={cuerpo} className="flex-1 min-h-0 space-y-5 overflow-y-auto bg-panel-fill px-6 py-6 text-body-text">
+        <div ref={cuerpo} className={`${altoEstable ? CUERPO_ESTABLE[altoEstable] : 'min-h-0'} flex-1 space-y-5 overflow-y-auto bg-panel-fill px-6 py-6 text-body-text`}>
           {children}
         </div>
 

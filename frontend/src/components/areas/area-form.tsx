@@ -358,6 +358,7 @@ export function AreaForm({
 
   return (
     <Modal
+      altoEstable="md"
       title={area ? 'Editar área' : 'Nueva área'}
       icon="areas"
       size="2xl"
@@ -491,7 +492,7 @@ export function AreaForm({
         {paso === 1 ? (
           <div className="space-y-4">
             <div>
-              <Field label="Nombre">
+              <Field label="Nombre" error={fields.name} errorId="area-name-error">
                 <TextInput
                   id={NAME_ID}
                   placeholder="Ej. Finanzas, Infraestructura…"
@@ -509,11 +510,10 @@ export function AreaForm({
                   {...invalido('area-name-error', fields.name)}
                 />
               </Field>
-              <FieldErrorNote id="area-name-error" message={fields.name} />
             </div>
 
             <div>
-              <Field label="Descripción">
+              <Field label="Descripción" error={fields.description} errorId="area-description-error">
                 <TextArea
                   rows={3}
                   placeholder="Describe las funciones, plataformas y propósito del área…"
@@ -522,7 +522,6 @@ export function AreaForm({
                   {...invalido('area-description-error', fields.description)}
                 />
               </Field>
-              <FieldErrorNote id="area-description-error" message={fields.description} />
             </div>
 
             <div>

@@ -179,6 +179,7 @@ export function DirectoryAccountForm({
 
   return (
     <Modal
+      altoEstable="sm"
       title="Nueva cuenta"
       onClose={onClose}
       icon="usuarios"

@@ -15,6 +15,12 @@
 :root, html.light {
   /* Duración del toast: igual a `TOAST_MS` (toast.tsx); una prueba lo comprueba (DIS-093). */
   --toast-duracion: 8s;
+  /* DIS-173: modal de altura estable (formularios por pasos). Misma medida en ambos temas. */
+  --modal-margen-superior: 1rem;
+  /* Alto del cuerpo = el del paso más alto medido: cuenta 474 px, área 622 px, plataforma 642 px. */
+  --modal-cuerpo-alto-sm: 30rem;
+  --modal-cuerpo-alto-md: 39rem;
+  --modal-cuerpo-alto-lg: 40.5rem;
   /* ─────────────────────────────────────────────
      CAPA 1: PRIMITIVOS — Paleta tonal pura
      Solo se referencian por semánticos; nunca en componentes.

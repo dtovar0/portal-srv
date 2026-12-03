@@ -51,7 +51,7 @@ La prueba `frontend/tests/accesibilidad/patrones-unicos.test.ts` valida en tiemp
 | **Resultado que el usuario debe leer o copiar** (error bloqueante, credenciales) | `<AlertDialog type="error">` o `"exito"` con botón «Entendido» | No |
 | **Éxito de rutina** (guardado, marcado como favorito) | Toast éxito (`useToast().avisar('success', ...)`) | Sí (≥ 5 s, pausa con hover/foco) |
 | **Error recuperable no crítico** (falla toggle favorito, tema) | Toast error (`useToast().avisar('error', ...)`) | No mientras tenga foco; botón cerrar |
-| **Error de validación de campo** | `<FieldErrorNote>` en línea bajo el campo | — |
+| **Error de validación de campo** | `<Field error errorId>`: borde rojo, ícono al final con `title` y texto `sr-only` (sin altura; DIS-173). `<FieldErrorNote>` solo para casillas, grupos y controles sin `Field` | — |
 | **Error al cargar vista o sección** | `<ErrorNote>` en la zona reservada | — |
 | **Estado persistente de la pantalla** (falta de configuración) | `<Note>` en línea | — |
 
