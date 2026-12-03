@@ -9,6 +9,9 @@
 - Otorgar confirmado cuyo nivel ya no corresponde a la cuenta (ya no
   administra el área, o ahora la administra): el sistema lo ajusta en la
   misma transacción (FNC-055, FNC-185).
+- Cuenta en «eliminación pendiente» (FNC-241): un otorgamiento confirmado se
+  revoca de inmediato; al terminar la última revocación la cuenta se borra, y
+  un fallo anota el motivo en la cuenta y no la borra (`users/baja.py`).
 """
 import logging
 
@@ -24,6 +27,7 @@ from app.modules.provisioning.manejadores import registrar_manejador
 from app.modules.provisioning.reloj import ahora
 from app.modules.provisioning.tipos import (OPERACION_OTORGAR,
                                             OPERACION_REVOCAR)
+from app.modules.users.baja import completar_baja, revocar_si_en_baja
 
 logger = logging.getLogger(__name__)
 
@@ -62,10 +66,15 @@ def al_exito(trabajo):
         ajustar_al_confirmar(acceso)
         if acceso is not None:
             revocar_si_quedo_oculto(acceso)  # FNC-235
+            revocar_si_en_baja(acceso)  # FNC-241
+    if acceso is not None:
+        completar_baja(acceso.user_id)  # FNC-241
 
 
 def al_fallo(trabajo):
-    aplicar_resultado(trabajo, False)
+    acceso = aplicar_resultado(trabajo, False)
+    if acceso is not None:
+        completar_baja(acceso.user_id, exito=False, acceso=acceso)  # FNC-241
 
 
 def registrar():

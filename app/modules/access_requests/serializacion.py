@@ -10,7 +10,7 @@ def fecha(valor):
 
 
 def _nombre(usuario):
-    return (usuario.nombre or '').strip() or usuario.email
+    return (usuario.nombre or '').strip() or usuario.email_mostrado
 
 
 def accesos_de(solicitudes):
@@ -35,7 +35,7 @@ def solicitud(registro, acceso=None):
         'level': registro.level,
         'justification': registro.justification,
         'requester': {'id': usuario.id, 'name': _nombre(usuario),
-                      'email': usuario.email},
+                      'email': usuario.email_mostrado},
         'platform': {'id': plataforma.id, 'name': plataforma.name},
         'area': {'id': area.id, 'name': area.name} if area else None,
         'current_level': registro.current_level,

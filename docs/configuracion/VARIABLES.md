@@ -211,6 +211,7 @@ La versión inicial de este registro (estructura genérica) listaba `APP_ENV`, `
 
 | Constante | Propósito | Valor | Unidad | Dónde se define | Alta (tarea, fecha) | Estado |
 |---|---|---|---|---|---|---|
+| `VIGENCIA_CODIGO_SEGUNDOS` / `MAX_INTENTOS_CODIGO` / `LARGO_CODIGO` / `ALFABETO_CODIGO` | Código de confirmación de la baja de una cuenta con accesos o solicitudes | 300 / 5 / 6 / sin 0, O, 1, I, L | s / fallos / caracteres | `app/modules/users/confirmacion_baja.py` | FNC-241, 2026-12-03 | Vigente |
 | `INTERVALO_REFRESCO_MS` / `MAX_REFRESCOS` | Refresco del catálogo tras firmar la responsiva mientras haya accesos en proceso | 3000 / 10 | ms / veces | `frontend/src/components/access/use-refresco-tras-firma.ts` | DIS-128, 2026-11-25 | Vigente |
 | `VERSION_ICONOS` | Versión en la URL del favicon y los íconos para invalidar la caché del navegador; cambiarla al cambiar los íconos | `2026-11-24` | texto | `frontend/src/app/layout.tsx` | DIS-122, 2026-11-24 | Vigente |
 | `LARGO_CODIGO_SEND` | Dígitos del código de acceso de cada Send de credenciales (uno nuevo por Send; nunca se guarda ni se registra) | 6 | dígitos | `app/modules/secretos/sends.py` | FNC-190, 2026-11-24 | Vigente |

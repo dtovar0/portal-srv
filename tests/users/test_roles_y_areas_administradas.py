@@ -295,7 +295,8 @@ def test_superadmin_reemplaza_areas_administradas(escena, como):
     assert set(datos['user']) == {'id', 'email', 'name', 'role', 'is_active',
                                   'auth_source', 'areas', 'managed_areas',
                                   'last_login_at', 'credentials_status',
-                                  'credentials_sent_at'}
+                                  'credentials_sent_at', 'deletion_pending',
+                                  'deletion_error'}
     assert [a.id for a in _cuenta(escena['admin_a']).managed_areas] == \
         [escena['B']]
 

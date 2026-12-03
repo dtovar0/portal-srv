@@ -469,7 +469,12 @@ CASOS = (
          _nuevo_usuario),
     Caso('PUT', f'{A}/users/<int:user_id>', _objetivo(), administradores(),
          _json({'name': 'Nombre editado'})),
-    Caso('DELETE', f'{A}/users/<int:user_id>', _objetivo(), administradores()),
+    Caso('DELETE', f'{A}/users/<int:user_id>', _objetivo(), administradores(),
+         nota='FNC-241: el objetivo no tiene accesos ni historial, así que no '
+              'pide código; con ellos: 409 `confirmacion_requerida`'),
+    Caso('POST', f'{A}/users/<int:user_id>/confirmacion-borrado',
+         _objetivo('/confirmacion-borrado'), administradores(),
+         nota='FNC-241: código de confirmación de la baja'),
     Caso('PUT', f'{A}/users/<int:user_id>/platforms', _objetivo('/platforms'),
          administradores(410),
          lambda esc: {'json': {'platform_ids': [esc.plataforma_id]}},
