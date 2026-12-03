@@ -110,6 +110,12 @@ export function columnasPlataformas({
             {platform.name.slice(0, 2).toUpperCase()}
           </span>
           <span className="truncate font-medium">{platform.name}</span>
+          {platform.clave ? (
+            <span className="truncate text-xs text-label">
+              <span className="sr-only">Clave: </span>
+              {platform.clave}
+            </span>
+          ) : null}
         </div>
       ),
     },
