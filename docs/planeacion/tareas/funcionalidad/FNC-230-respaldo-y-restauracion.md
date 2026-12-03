@@ -36,3 +36,6 @@
 
 ## No verificado
 - Nada en un servidor real (MySQL, MariaDB, PostgreSQL, GPG, systemd, nginx, root): ni `--skip-system-command`/`--sandbox` con clientes reales salvo la prueba de opción con el mysql 8.0.46 local, ni la carrera con un proceso real de la cuenta de servicio. `shellcheck` no se corrió (no instalado). La primera restauración de prueba queda en `RESPALDOS.md`.
+
+## Revalidación de auditor-seguridad (ebabb5ce): Aprobado
+- Bajas residuales registradas en FNC-232 (Propuesta): verificar que todo el código del prefijo (venv/, deploy/) sea de root antes de ejecutarlo; `--local-infile=0` en el cliente MySQL; rechazar destinos con sticky bit o escribibles por otros (`/tmp`, `/srv`…); con `--solo-bd` y SQLite sin `instance/`, crearla con el dueño correcto.
