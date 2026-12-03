@@ -10,7 +10,7 @@ from app.modules.core.models import Area
 from app.utils.naming import sanitize_display_name
 
 CAMPOS_PERMITIDOS = frozenset({'name', 'description', 'icon', 'color',
-                               'status'})
+                               'status', 'solo_admin'})
 
 NOMBRE_MIN = 2
 NOMBRE_MAX = 100
@@ -108,10 +108,17 @@ def _estado(valor):
     return valor, None
 
 
+def _solo_admin(valor):
+    if not isinstance(valor, bool):
+        return None, 'Debe ser verdadero o falso.'
+    return valor, None
+
+
 _REGLAS = {
     'name': _nombre,
     'description': _descripcion,
     'icon': _icono,
     'color': _color,
     'status': _estado,
+    'solo_admin': _solo_admin,
 }

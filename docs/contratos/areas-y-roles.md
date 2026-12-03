@@ -2,12 +2,12 @@
 
 | Campo | Valor |
 |---|---|
-| Versión | 3.5 (2026-11-28) |
-| Proveedor | backend (FNC-044, FNC-045, FNC-055, FNC-161, FNC-185) |
+| Versión | 3.6 (2026-12-03) |
+| Proveedor | backend (FNC-044, FNC-045, FNC-055, FNC-161, FNC-185, FNC-235) |
 | Consumidores | web (FNC-069; pantallas DIS-016, DIS-019) |
 | Solicitudes | — |
 
-Convenciones comunes: [README.md](README.md). Sin cambios: `GET /areas`, `GET /areas/<id>`. `PUT /areas/<id>/users` y `PUT /users/<id>/areas` cambian en FNC-152 (abajo).
+Convenciones comunes: [README.md](README.md). `GET /areas` y `GET /areas/<id>` devuelven `solo_admin` (FNC-235). `PUT /areas/<id>/users` y `PUT /users/<id>/areas` cambian en FNC-152 (abajo).
 
 ## Endpoints
 
@@ -30,6 +30,7 @@ Entrada (lista blanca):
 | `icon` | string | No | ≤ 50; nombre de ícono |
 | `color` | string | No | Hex de 7 caracteres |
 | `status` | string | No | `Activo` \| `Inactivo` |
+| `solo_admin` | boolean | No | Por omisión `false`; solo el superadmin lo cambia (admin de área que lo cambie → `403 solo_superadmin`; reenviar el valor actual no es cambio) |
 
 - Admin de área en POST: se agrega a `area_admins` en la misma transacción; auditoría `area_creada`.
 - **Activación (v3.5, FNC-220):** un área no se activa sin al menos un admin de área. `POST` con `status` `Activo` (o ausente, que equivale a `Activo`) sin admin → `409 area_sin_admin`; el admin de área que crea el área sí pasa (queda como su admin), y el superadmin debe enviar `status: "Inactivo"` o asignar admin después. `PUT` que cambia de `Inactivo` a `Activo` sin admin → `409 area_sin_admin` y no cambia nada. Editar otros campos o un área ya activa sin admin no se bloquea. Quitar el último admin de un área activa **no** se bloquea (decisión del dueño, 2026-11-28).
@@ -113,6 +114,14 @@ Asigna las áreas que administra un `admin_area` (`area_admins`). Reemplaza la l
 | 2.1 | 2026-10-20 | Aditivo (FNC-055): efecto en los accesos automáticos de `PUT /users/<id>/managed-areas` y de degradar a `usuario`. Sin cambios de forma |
 | 3 | 2026-11-19 | FNC-161 (pedido del dueño): `password` en `PUT /users/<id>` según `auth_source`: `local` guarda hash para toda cuenta gestionable (antes solo emergencia: **más permisivo**); `ldap` cambia en OpenLDAP, solo superadmin, con la política (antes `400 campo_no_permitido`); `sso`/`oidc` sin cambio. Códigos nuevos `solo_superadmin`, `contrasena_invalida`, `contrasena_rechazada`, `cuenta_no_encontrada_en_directorio`. Decisión del orquestador (pendiente de validar). Cliente: `user-form.tsx` |
 
+## Área «solo administradores» (FNC-235)
+- `Area.solo_admin` (boolean, `false` por omisión) en `GET /areas`, `GET /areas/<id>`, `POST` y `PUT`.
+- Con `true`, el área y sus plataformas solo las ven el superadmin y los admins de esa área (`area_admins`); pertenecer al área no basta.
+- Para los demás se oculta en `GET /areas`, `GET /platforms`, `GET /favorites`, `GET /access-requests/catalog`, `GET /me` (`areas`) y los contadores; por ID (visita, favorito, solicitud) responde `404`.
+- `POST /access-requests` a una plataforma oculta: `404` (mismo que fuera de alcance).
+- Al pasar de `false` a `true` en `PUT /areas/<id>`, en la misma petición: los accesos de quien no es superadmin ni admin del área se revocan como el sistema con motivo `area_solo_admin` (mismas reglas de FNC-152) y sus solicitudes `pendiente` pasan a `rechazada` por el sistema (`decided_by` nulo). Se audita en `area_editada` (`detail` con los conteos).
+- Pasar a `false` no restaura accesos ni solicitudes.
+
 ## Salida de un área (FNC-152)
 - Quien deja de pertenecer a un área (`PUT /areas/<id>/users` o `PUT /users/<id>/areas`) pierde sus accesos por solicitud en las plataformas de esa área, en la misma petición.
 - Se revocan como el sistema con motivo `ya_no_pertenece_al_area`: `activo` → `revocando` (trabajo `revocar`); sin conector, `en_proceso`/`activo`/`fallido` → `revocado`.
@@ -122,3 +131,4 @@ Asigna las áreas que administra un `admin_area` (`area_admins`). Reemplaza la l
 | 3.3 | 2026-11-24 | FNC-185 (dueño): efecto en accesos de asignar/quitar áreas y de degradar el rol: nivel `admin` al ser admin, regreso a `usuario` (conservado) al dejar de serlo. Sin cambios de forma |
 | 3.4 | 2026-11-25 | FNC-206 (**aditivo**): `503 sin_permiso_en_directorio` al cambiar contraseña o rol cuando LDAP rechaza por permisos (antes `directorio_no_disponible` o `grupo_no_actualizado`). Sin cambios de forma |
 | 3.5 | 2026-11-28 | FNC-220 (dueño): `409 area_sin_admin` al crear un área activa o activar una inactiva sin admin de área. Cambia el alta del superadmin: sin `status` equivale a `Activo` y ahora falla sin admin (la web debe enviar `Inactivo`). Importación masiva de áreas: nacen `Inactivo` |
+| 3.6 | 2026-12-03 | FNC-235 (dueño, **aditivo**): `solo_admin` en `Area` y en la entrada de `POST`/`PUT /areas`; `403 solo_superadmin` para un admin de área que lo cambie. Quien no administra un área `solo_admin` deja de verla (404 por ID). Cliente: DIS-170 |

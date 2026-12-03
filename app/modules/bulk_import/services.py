@@ -15,6 +15,7 @@ from app.modules.audit.services import add_audit_log
 from app.modules.auth.acceso_local import origen_de_alta
 from app.modules.auth.models import User
 from app.modules.core.models import Area, Platform
+from app.modules.platforms.grupos import clave_unica
 from app.modules.platforms.tipos import TIPO_CONECTOR
 from app.modules.platforms.validacion import validar_campos
 from app.modules.users.roles import RESERVED_NAMES, rol_asignable
@@ -303,6 +304,9 @@ def procesar_plataformas(
         for p in Platform.query.with_entities(Platform.area_id, Platform.name).all()
     }
     plataformas_en_lote = set()
+    # FNC-236: la clave es única; cada alta toma una libre (con sufijo si repite),
+    # igual en `dry_run` y en la importación real.
+    claves_usadas = {c for (c,) in Platform.query.with_entities(Platform.clave)}
 
     for idx, reg in enumerate(registros):
         fila = idx + 1
@@ -377,6 +381,7 @@ def procesar_plataformas(
             continue
 
         plataformas_en_lote.add(par_clave)
+        clave = clave_unica(nombre_saneado, claves_usadas)
         creados += 1
         item_resumen['name'] = nombre_saneado
         item_resumen['area'] = area_obj.name
@@ -385,6 +390,7 @@ def procesar_plataformas(
         if not dry_run:
             nueva_plataforma = Platform(
                 name=nombre_saneado,
+                clave=clave,
                 description=limpios['description'],
                 area_id=area_obj.id,
                 direct_link=limpios.get('direct_link'),

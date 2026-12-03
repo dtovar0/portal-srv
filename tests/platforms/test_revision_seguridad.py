@@ -51,8 +51,9 @@ def test_nombres_con_el_mismo_identificador_en_areas_distintas(
     respuesta = superadmin.post(f'{A}/platforms', json=_alta(
         b.id, name='CONTA!'))
 
+    # FNC-236: la clave única corta antes que el DN repetido.
     assert respuesta.status_code == 409, respuesta.get_json()
-    assert respuesta.get_json()['code'] == 'grupo_en_uso'
+    assert respuesta.get_json()['code'] == 'clave_en_uso'
 
 
 def test_area_renombrada_no_reutiliza_grupos(superadmin, monkeypatch):
@@ -67,7 +68,7 @@ def test_area_renombrada_no_reutiliza_grupos(superadmin, monkeypatch):
     respuesta = superadmin.post(f'{A}/platforms', json=_alta(nueva.id))
 
     assert respuesta.status_code == 409
-    assert respuesta.get_json()['code'] == 'grupo_en_uso'
+    assert respuesta.get_json()['code'] == 'clave_en_uso'  # FNC-236
 
 
 @pytest.mark.parametrize('dn', [DN_USUARIO, DN_USUARIO.upper()])

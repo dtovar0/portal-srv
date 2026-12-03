@@ -9,6 +9,14 @@ ICONO_AREA_POR_DEFECTO = 'areas'
 COLOR_AREA_POR_DEFECTO = '#6366f1'
 
 
+def areas_visibles(areas):
+    """Las `areas` que quien consulta puede ver (FNC-235: las «solo admin»
+    quedan fuera para quien no las administra)."""
+    from flask_login import current_user
+    from app.modules.areas.visibilidad import puede_ver_area
+    return [a for a in (areas or []) if puede_ver_area(current_user, a)]
+
+
 def _area(area):
     return {'id': area.id, 'name': area.name,
             'icon': getattr(area, 'icon', None) or ICONO_AREA_POR_DEFECTO,
@@ -34,8 +42,8 @@ def usuario_gestionado(cuenta):
         'role': cuenta.role,
         'is_active': cuenta.is_active,
         'auth_source': cuenta.auth_source,
-        'areas': [_area(a) for a in (cuenta.areas or [])],
-        'managed_areas': [_area(a) for a in (cuenta.managed_areas or [])],
+        'areas': [_area(a) for a in areas_visibles(cuenta.areas)],
+        'managed_areas': [_area(a) for a in areas_visibles(cuenta.managed_areas)],
         'last_login_at': (cuenta.last_login_at.isoformat()
                           if cuenta.last_login_at else None),
         'credentials_status': estado,

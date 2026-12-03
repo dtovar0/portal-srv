@@ -19,10 +19,10 @@
 #   flask conectores probar <clave> --correo <correo>
 #
 # Cómo se escribe una entrada
-#   <clave>:      Clave de la plataforma: la misma de su grupo del directorio
-#                 (`app-<clave>-<nivel>`). Es el nombre de la plataforma en
-#                 minúsculas, sin acentos y con "-" entre palabras:
-#                 "Contabilidad General" -> contabilidad-general.
+#   <clave>:      `clave` de la plataforma (se ve y edita en su formulario): la
+#                 misma de su grupo del directorio (`app-<clave>-<nivel>`).
+#                 Minúsculas, dígitos y "-": contabilidad-general. No cambia
+#                 si se renombra la plataforma.
 #     script:     Nombre del módulo de esta carpeta (sin ".py"; sin puntos ni
 #                 "/"). Obligatorio.
 #     host:       URL del servicio, con o sin https:// (p. ej.

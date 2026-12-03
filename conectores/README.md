@@ -31,7 +31,7 @@ chmod 600 conectores/conectores.yaml
 
 ## Vínculo con la plataforma
 
-La clave del YAML es la de la plataforma en su grupo (`app-{clave}-{nivel}`), de `identificador(nombre)` en `app/modules/platforms/grupos.py`: minúsculas, sin acentos, `-` entre palabras.
+La clave del YAML es la `clave` de la plataforma (FNC-236), la misma de su grupo (`app-{clave}-{nivel}`): minúsculas, dígitos y `-`. Es independiente del nombre visible: renombrar la plataforma no desliga el conector. Solo el superadmin cambia la clave (no renombra los grupos del directorio).
 
 ## Interfaz del script
 
@@ -86,7 +86,7 @@ Todo acceso a la red pasa por `ctx.http`. Se revisa antes de importar (`revisar_
 Un error de configuración no detiene el portal: se registra en el log y esa plataforma queda sin conector; sus trabajos fallan con `conector_mal_configurado`. Si la plataforma no está en el YAML se usa el conector de la base de datos (compatibilidad).
 
 ## Validar la clave (FNC-226)
-- `flask conectores validar` marca como **problema** una entrada `activo: true` cuya clave no coincide con ninguna plataforma (clave mal escrita o plataforma renombrada); si la entrada está inactiva, solo avisa.
+- `flask conectores validar` marca como **problema** una entrada `activo: true` cuya clave no coincide con la `clave` de ninguna plataforma (mal escrita o cambiada); si la entrada está inactiva, solo avisa.
 
 ## Zabbix (FNC-227)
 - Los permisos no se configuran en el YAML: el script crea al usuario y llama a `user.provision`; Zabbix asigna rol y grupos por su mapeo de `app-zabbix-users`/`app-zabbix-admins`.

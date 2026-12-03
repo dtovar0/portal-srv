@@ -759,7 +759,8 @@ def test_el_secreto_no_puede_ir_en_params():
     assert any(k.startswith('params.') for k in errores)
 
 
-def test_el_ejemplo_de_zabbix_pasa_la_validacion_completa():
+def test_el_ejemplo_de_zabbix_pasa_la_validacion_completa(app):
+    # `app` registra los tipos de conector; sin ella dependía del orden (FNC-240).
     from app.modules.connectors.validacion import validar_configuracion
     _, errores = validar_configuracion(
         {'type': 'api', 'host': 'noop.pruebas.local', 'port': 443,

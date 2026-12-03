@@ -14,6 +14,7 @@ import logging
 
 from app import db
 from app.modules.access.area_admin_sync import ajustar_al_confirmar
+from app.modules.access.area_solo_admin import revocar_si_quedo_oculto
 from app.modules.access.models import PlatformAccessGrant
 from app.modules.access.rules import puede_pasar
 from app.modules.access.tipos import (ESTADO_ACTIVO, ESTADO_FALLIDO,
@@ -59,6 +60,8 @@ def al_exito(trabajo):
     acceso = aplicar_resultado(trabajo, True)
     if trabajo.operation == OPERACION_OTORGAR:
         ajustar_al_confirmar(acceso)
+        if acceso is not None:
+            revocar_si_quedo_oculto(acceso)  # FNC-235
 
 
 def al_fallo(trabajo):
