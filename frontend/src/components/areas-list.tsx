@@ -313,6 +313,7 @@ function AreasScreen() {
           <div className="flex items-center gap-1.5">
             <EstadoBadgeBoton
               tipo="area"
+              soloAdmin={area.solo_admin}
               nombre={area.name}
               activo={area.status === 'Activo'}
               editable={isAdmin || managedIds.has(area.id)}

@@ -65,6 +65,8 @@ export interface Area {
   icon: string;
   color: string;
   status: string;
+  /** Solo la ven los administradores (FNC-235, DIS-170). */
+  solo_admin?: boolean;
   platforms_count: number;
   users_count: number;
   admins?: AreaAdminRef[];
@@ -88,6 +90,8 @@ export interface Platform {
   visits: number;
   is_favorite: boolean;
   // Campos del contrato v1 (plataformas-integracion.md, FNC-046).
+  /** Clave técnica (FNC-236): grupos del directorio y conector. */
+  clave?: string;
   integration_type: IntegrationType;
   /** Grupo del nivel `usuario`; null solo si `conector`. */
   ldap_group_user_dn: string | null;
@@ -224,6 +228,7 @@ export interface AreaInput {
   icon?: string;
   color?: string;
   status?: string;
+  solo_admin?: boolean;
 }
 
 /** Campos editables de una plataforma. */
@@ -237,6 +242,8 @@ export interface PlatformInput {
   bg_color?: string;
   text_color?: string;
   status?: string;
+  /** Opcional al crear (el servidor la propone del nombre); al editar solo el superadmin (`403 clave_solo_superadmin`). */
+  clave?: string;
   /** Obligatorio en `POST /platforms`, igual que `name`, `description` y `area_id`. */
   integration_type?: IntegrationType;
   /** Solo superadmin (`403 dn_solo_superadmin` para un admin de área). */
