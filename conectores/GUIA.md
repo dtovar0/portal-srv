@@ -17,7 +17,7 @@ Regla: si la plataforma puede leer el permiso del grupo LDAP, **no lo repitas** 
 | Dato | Dónde se obtiene | Dónde va |
 |---|---|---|
 | Clave de la plataforma | Nombre en el portal en minúsculas, sin acentos, `-` entre palabras («Mesa de Ayuda» → `mesa-de-ayuda`) | Clave de la entrada del YAML |
-| Host de la API | Documentación o admin de la plataforma | `destino` del YAML y `CONNECTOR_ALLOWED_HOSTS` |
+| URL de la API (`https://servidor`, sin ruta) | Documentación o admin de la plataforma | `host` del YAML y `CONNECTOR_ALLOWED_HOSTS` |
 | Credencial (token o usuario y contraseña) | Admin de la plataforma; con el mínimo permiso para crear, consultar y borrar usuarios | `credencial` del archivo real `conectores/conectores.yaml` (ver 2) |
 | Métodos de la API | Documentación oficial: crear, buscar por nombre de usuario, borrar | El script |
 | Identificador del usuario | Normalmente el uid de LDAP (`ctx.usuario`); si la plataforma usa correo, `ctx.cuenta` | El script |
@@ -166,7 +166,7 @@ Agrégala **inactiva** mientras pruebas. En la plantilla `conectores.example.yam
 ```yaml
 mesa-de-ayuda:                  # clave de la plataforma
   script: mesa_de_ayuda         # conectores/mesa_de_ayuda.py
-  destino: mesa.ejemplo.local   # host de la API (en CONNECTOR_ALLOWED_HOSTS)
+  host: https://mesa.ejemplo.local   # con o sin https://; http:// no se permite
   credencial:
     token: "<TOKEN_DE_API>"     # plantilla; en el archivo real, el token verdadero
   activo: false

@@ -12,7 +12,7 @@ apunta a un módulo Python de `conectores/`. Este módulo solo lee y valida la
 - Clave de la plataforma: la misma que usa su grupo del directorio,
   `identificador(nombre)` de `platforms/grupos.py` (`app-{plataforma}-{nivel}`,
   FNC-196). La clave del YAML debe estar ya en esa forma canónica.
-- `destino`: nombre de host de `CONNECTOR_ALLOWED_HOSTS` (nunca IP);
+- `host`: nombre de host de `CONNECTOR_ALLOWED_HOSTS`, con o sin `https://` (sin esquema = HTTPS; `http://` se rechaza; sin puerto, ruta ni IP);
   `credencial`: referencia del gestor de secretos (mismas reglas que la del
   conector de la base de datos) **o** un objeto con los valores (FNC-229,
   `scripts_credencial.py`). Los valores nunca se muestran ni se registran.
@@ -67,8 +67,8 @@ MASCARA_OTROS_Y_GRUPO = 0o077
 # Un YAML de conectores es corto; más que esto no es el archivo esperado.
 TAMANO_MAXIMO_BYTES = 262144
 
-CAMPOS = ('script', 'destino', 'credencial', 'activo', 'params')
-OBLIGATORIOS = ('script', 'destino', 'credencial')
+CAMPOS = ('script', 'host', 'credencial', 'activo', 'params')
+OBLIGATORIOS = ('script', 'host', 'credencial')
 # Módulo de `conectores/`: sin puntos ni barras, así no sale de la carpeta.
 PATRON_SCRIPT = re.compile(r'[a-z][a-z0-9_]{0,39}')
 PUERTO_HTTPS = 443
@@ -214,12 +214,11 @@ def _problemas_entrada(clave, datos, entorno, cfg):
         problemas.append('`script` debe ser el nombre de un módulo de '
                          f'`{NOMBRE_CARPETA}/` (minúsculas, dígitos y "_", '
                          'sin puntos ni "/").')
-    host = normalizar_host(datos.get('destino'))
-    if 'destino' in datos and host is None:
-        problemas.append('`destino` debe ser un nombre de host (nunca una IP '
-                         'ni una URL).')
+    host, problema_host = host_de_url(datos.get('host')) if 'host' in datos else (None, None)
+    if problema_host:
+        problemas.append(problema_host)
     elif host is not None and activo and not host_permitido(host, cfg):
-        problemas.append('`destino` no está en CONNECTOR_ALLOWED_HOSTS.')
+        problemas.append('`host` no está en CONNECTOR_ALLOWED_HOSTS.')
     referencia, valores = None, None
     if isinstance(datos.get('credencial'), dict):
         valores, problemas_credencial = leer_credencial_en_valor(
@@ -306,6 +305,41 @@ def leer_definiciones(ruta=None, entorno=None):
     _conflictos_de_credencial(entradas)
     aviso = _aviso_de_permisos(Path(ruta), datos)
     return Lectura(entradas, (aviso,) if aviso else ())
+
+
+ESQUEMA_HTTPS = 'https://'
+ESQUEMA_HTTP = 'http://'
+MENSAJE_HOST = ('`host` debe ser el nombre del servidor, con o sin `https://` '
+                '(p. ej. `https://zabbix.empresa.com` o `zabbix.empresa.com`); '
+                'sin puerto, ruta ni IP.')
+MENSAJE_HTTP = ('`host` con `http://` no está permitido: la credencial viajaría '
+                'sin cifrar. Usa `https://` o solo el nombre (HTTPS por omisión).')
+
+
+def host_de_url(valor):
+    """`(host, None)` o `(None, problema)` (FNC-233).
+
+    Acepta `zabbix.empresa.com`, `https://zabbix.empresa.com` y la misma con
+    `/` final; sin esquema se usa HTTPS. `http://` se reconoce pero se rechaza
+    (la credencial viajaría en claro). Puerto, ruta, usuario, consulta e IP
+    no se admiten: la ruta la pone el script y siempre es HTTPS.
+    """
+    if not isinstance(valor, str) or not valor.strip():
+        return None, MENSAJE_HOST
+    texto = valor.strip()
+    minusculas = texto.lower()
+    if minusculas.startswith(ESQUEMA_HTTP):
+        return None, MENSAJE_HTTP
+    if minusculas.startswith(ESQUEMA_HTTPS):
+        texto = texto[len(ESQUEMA_HTTPS):]
+    elif '://' in texto:
+        return None, MENSAJE_HOST
+    if texto.endswith('/'):
+        texto = texto[:-1]
+    if any(c in texto for c in '/:@?#'):
+        return None, MENSAJE_HOST
+    host = normalizar_host(texto)
+    return (host, None) if host else (None, MENSAJE_HOST)
 
 
 CLAVE_NO_VALIDA = '<clave no válida>'

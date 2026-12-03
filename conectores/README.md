@@ -64,7 +64,7 @@ Los motivos son los `MOTIVO_*` de `saneo.py`. El `detalle` es texto fijo corto: 
 | `ctx.plataforma` | Clave de la plataforma |
 | `ctx.params` | Copia de `params` del YAML |
 | `ctx.credencial` | `.secreto` y `.usuario` (su `repr` los oculta; nunca se registra). Con valores en el YAML, `.secreto` es el `token` (o el `password`) y `.usuario` el `usuario`; `auth='bearer'` envía el token y `auth='basic'`, usuario y secreto |
-| `ctx.http.solicitar(metodo, ruta, cuerpo=, consulta=, auth='bearer'\|'basic'\|None, aceptar=())` | HTTPS atado al `destino` del YAML; devuelve `RespuestaScript(estado, datos)` |
+| `ctx.http.solicitar(metodo, ruta, cuerpo=, consulta=, auth='bearer'\|'basic'\|None, aceptar=())` | HTTPS atado al `host` del YAML; devuelve `RespuestaScript(estado, datos)` |
 
 `ctx.http`: lista blanca de hosts, IP pública con DNS fijado, TLS verificado, sin redirecciones, respuesta de hasta 64 KB, tiempos de `CONNECTOR_TIMEOUT_SECONDS`, hasta 10 llamadas por operación. Un fallo de red, HTTP, JSON o de uid lanza `FalloDeConector` y la operación termina con su resultado: el script no lo captura. La `ruta` es fija (`[A-Za-z0-9._~/:-]`); lo variable va en `consulta` (se codifica) o en `cuerpo` (`json.dumps`, ASCII).
 
@@ -79,7 +79,7 @@ Todo acceso a la red pasa por `ctx.http`. Se revisa antes de importar (`revisar_
 ## Comandos
 
 - `flask conectores validar`: valida el YAML y los scripts; lista los problemas (salida 1 si hay).
-- `flask conectores probar <clave> --correo <correo>`: ejecuta `consultar` contra el destino real, sin modificar nada.
+- `flask conectores probar <clave> --correo <correo>`: ejecuta `consultar` contra el servicio real, sin modificar nada.
 
 ## Errores
 

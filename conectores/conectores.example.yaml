@@ -15,7 +15,7 @@
 # esta carpeta (`conectores/<script>.py`); ver `conectores/README.md`.
 # Para crear uno nuevo, sigue `conectores/GUIA.md`.
 # Valida los cambios con:  flask conectores validar
-# y prueba contra el destino real con:
+# y prueba contra el servicio real con:
 #   flask conectores probar <clave> --correo <correo>
 #
 # Cómo se escribe una entrada
@@ -25,8 +25,12 @@
 #                 "Contabilidad General" -> contabilidad-general.
 #     script:     Nombre del módulo de esta carpeta (sin ".py"; sin puntos ni
 #                 "/"). Obligatorio.
-#     destino:    Nombre de host del servicio (nunca una IP ni una URL). Debe
-#                 estar en CONNECTOR_ALLOWED_HOSTS. Obligatorio.
+#     host:       URL del servicio, con o sin https:// (p. ej.
+#                 https://zabbix.empresa.com o zabbix.empresa.com). Sin
+#                 esquema se usa HTTPS; http:// no se permite (la credencial
+#                 viajaría sin cifrar). Sin puerto, ruta ni IP: la ruta la
+#                 pone el script. Debe estar en CONNECTOR_ALLOWED_HOSTS.
+#                 Obligatorio.
 #     credencial: Obligatoria, en una de dos formas:
 #                   a) texto: referencia del ítem en el gestor de secretos
 #                      (p. ej. pokemon/zabbix-api); el valor sale de `.env` en
@@ -61,11 +65,11 @@
 # permisos NO se ponen aquí: los da el grupo del directorio que ya maneja el
 # portal (app-zabbix-users / app-zabbix-admins) y el mapeo de grupos LDAP
 # (User group mapping) definido en Zabbix; el script crea al usuario y le pide
-# a Zabbix que lo aprovisione. En el archivo REAL cambia el destino por tu
+# a Zabbix que lo aprovisione. En el archivo REAL cambia el host por el de tu
 # Zabbix, pon tu token de API en `credencial` y `activo: true`.
 zabbix:
   script: zabbix
-  destino: zabbix.ejemplo.local
+  host: https://zabbix.ejemplo.local
   credencial:
     token: "<TOKEN_DE_API>"      # token de API de Zabbix (bearer)
   # Otras formas, solo una por entrada:
