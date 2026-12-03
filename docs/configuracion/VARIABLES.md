@@ -453,3 +453,5 @@ Definidos en `frontend/src/styles/tokens.css` bajo la arquitectura de 3 capas (A
 | `CLAVE_DISENO_TARJETAS` (constante) | Llave de `localStorage` con el diseño de las tarjetas del dashboard | `nexus.dashboard.diseno-tarjetas` | ídem | `components/dashboard/diseno-tarjetas.ts` | DIS-112, 2026-11-19 | Vigente |
 | `EVENTO_DISENO_TARJETAS` (constante) | Evento de `window` que avisa del diseño aplicado (`detail`) a las tarjetas del dashboard | `nexus:diseno-tarjetas` | ídem | `components/dashboard/diseno-tarjetas.ts` | DIS-113, 2026-11-19 | Vigente |
 | `DISENO_POR_OMISION` (constante) | Diseño que rige sin preferencia guardada | `segmentos` («Dos segmentos») | ídem | `components/dashboard/diseno-tarjetas.ts` | DIS-112, 2026-11-19 | Vigente |
+| `--modal-margen-superior` | Distancia del modal de altura estable al borde superior (`Modal altoEstable`) | `1rem` | `1rem` | `tokens.css` | DIS-173, 2026-12-03 | Vigente |
+| `--modal-cuerpo-alto-sm` / `-md` / `-lg` | Alto del cuerpo del modal de altura estable = paso más alto medido (cuenta 474 px, área 622 px, plataforma 642 px) | `30rem` / `39rem` / `40.5rem` | ídem | `tokens.css` | DIS-173, 2026-12-03 | Vigente |

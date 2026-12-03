@@ -11,7 +11,7 @@ import { grantsApi } from '@/lib/access/grants';
 import type { Access } from '@/lib/access/types';
 import { AlertDialog } from '../alert-dialog';
 import { Field, TextArea } from '../form';
-import { FieldErrorNote, FieldHint, describedBy } from '../platforms/field-notes';
+import { FieldHint, describedBy } from '../platforms/field-notes';
 import { useToast } from '../toast';
 import { NIVELES } from '../access/access-status-badge';
 import {
@@ -100,7 +100,7 @@ export function RevokeAccessDialog({
         </p>
 
         <div>
-          <Field label="Motivo de la revocación">
+          <Field label="Motivo de la revocación" error={errorMotivo} errorId={MOTIVO_ERROR_ID}>
             <TextArea
               id={MOTIVO_ID}
               rows={3}
@@ -111,7 +111,6 @@ export function RevokeAccessDialog({
             />
           </Field>
           <FieldHint id={PISTA_ID}>{pistaMotivoRevocacion(texto.length)}</FieldHint>
-          <FieldErrorNote id={MOTIVO_ERROR_ID} message={errorMotivo} />
         </div>
 
         <p className="text-sm text-label">La persona verá este motivo en Mis accesos.</p>

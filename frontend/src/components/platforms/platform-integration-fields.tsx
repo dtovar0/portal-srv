@@ -12,7 +12,7 @@
 
 import type { IntegrationType } from '@/lib/types';
 import { Field, Option, Select, TextInput } from '../form';
-import { describedBy, FieldErrorNote, FieldHint } from './field-notes';
+import { describedBy, FieldHint } from './field-notes';
 
 /** Valores de la sección; `''` = sin elegir (alta) o sin cambiar (edición). */
 export interface IntegrationValue {
@@ -90,7 +90,7 @@ export function PlatformIntegrationFields({
 
       {canChooseType ? (
         <div>
-          <Field label="Tipo de integración">
+          <Field label="Tipo de integración" error={errors.integration_type} errorId={`${ids.integration_type}-error`}>
             <Select
               id={ids.integration_type}
               value={value.integration_type}
@@ -114,7 +114,6 @@ export function PlatformIntegrationFields({
             Cómo se da el acceso: con grupos del directorio (quien está en el grupo entra) o con un
             conector (definido en el código) que crea la cuenta en la plataforma.
           </FieldHint>
-          <FieldErrorNote id={`${ids.integration_type}-error`} message={errors.integration_type} />
         </div>
       ) : (
         <div>
@@ -130,7 +129,7 @@ export function PlatformIntegrationFields({
       {tipo === 'ldap' && isSuperadmin ? (
         <>
           <div>
-            <Field label="Grupo de acceso: nivel usuario">
+            <Field label="Grupo de acceso: nivel usuario" error={errors.ldap_group_user_dn} errorId={`${ids.ldap_group_user_dn}-error`}>
               <TextInput
                 id={ids.ldap_group_user_dn}
                 value={value.ldap_group_user_dn}
@@ -148,10 +147,9 @@ export function PlatformIntegrationFields({
               Quien esté en este grupo del directorio entra con nivel usuario. Escribe su DN, por
               ejemplo {EJEMPLO_DN}. {vacioDn}
             </FieldHint>
-            <FieldErrorNote id={`${ids.ldap_group_user_dn}-error`} message={errors.ldap_group_user_dn} />
           </div>
           <div>
-            <Field label="Grupo de acceso: nivel admin">
+            <Field label="Grupo de acceso: nivel admin" error={errors.ldap_group_admin_dn} errorId={`${ids.ldap_group_admin_dn}-error`}>
               <TextInput
                 id={ids.ldap_group_admin_dn}
                 value={value.ldap_group_admin_dn}
@@ -169,7 +167,6 @@ export function PlatformIntegrationFields({
               Quien esté en este grupo entra con nivel admin. Debe ser distinto del de nivel
               usuario. {vacioDn}
             </FieldHint>
-            <FieldErrorNote id={`${ids.ldap_group_admin_dn}-error`} message={errors.ldap_group_admin_dn} />
           </div>
         </>
       ) : null}

@@ -14,7 +14,7 @@ import type { CodigoBaja, ManagedUser } from '@/lib/types';
 import { AlertDialog } from '../alert-dialog';
 import { Button, Field, TextInput } from '../form';
 import { Note } from '../note';
-import { FieldErrorNote, FieldHint, describedBy } from '../platforms/field-notes';
+import { FieldHint, describedBy } from '../platforms/field-notes';
 import { useToast } from '../toast';
 
 const FORM_ID = 'baja-usuario-codigo';
@@ -171,7 +171,7 @@ export function BajaConCodigoDialog({
         </div>
 
         <div>
-          <Field label="Escribe el código para confirmar">
+          <Field label="Escribe el código para confirmar" error={errorCodigo} errorId={ERROR_ID}>
             <TextInput
               id={CODIGO_ID}
               value={escrito}
@@ -187,7 +187,6 @@ export function BajaConCodigoDialog({
           <FieldHint id={PISTA_ID}>
             «Eliminar» se habilita cuando el código escrito coincide y no ha vencido.
           </FieldHint>
-          <FieldErrorNote id={ERROR_ID} message={errorCodigo} />
         </div>
       </form>
     </AlertDialog>

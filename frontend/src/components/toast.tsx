@@ -126,7 +126,7 @@ function Tarjeta({ aviso, onCerrar, onPausa, onReanudar }: PropsTarjeta) {
       onBlur={(evento) => {
         if (!evento.currentTarget.contains(evento.relatedTarget)) actualizar({ foco: false });
       }}
-      className={`nx-toast pointer-events-auto relative flex items-start gap-3.5 rounded-2xl border border-panel-border/80 border-l-4 bg-panel-fill/98 p-4 pr-3 shadow-2xl backdrop-blur-2xl transition-all duration-media ${CLASE_TONO[aviso.tono]}`}
+      className={`nx-toast pointer-events-auto relative flex items-start gap-3.5 rounded-2xl border border-panel-border/80 border-l-4 bg-panel-fill p-4 pr-3 shadow-2xl backdrop-blur-2xl transition-all duration-media ${CLASE_TONO[aviso.tono]}`}
     >
       <span
         className={`relative flex size-11 shrink-0 items-center justify-center rounded-xl border ${tonoConfig.badge}`}
