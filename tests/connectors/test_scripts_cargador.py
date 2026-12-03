@@ -37,6 +37,14 @@ def test_un_archivo_vacio_no_tiene_conectores(tmp_path):
     assert cat.entradas == {} and cat.problemas() == []
 
 
+def test_el_campo_se_llama_host_y_destino_ya_no_se_acepta(tmp_path):
+    """FNC-233: `host` reemplaza a `destino` (sin alias: no había conectores en producción)."""
+    cat = catalogo(tmp_path, yaml_zabbix().replace('  host: ', '  destino: '))
+    assert 'Campo no admitido' in mensajes(cat)
+    assert 'Falta `host`' in mensajes(cat)
+    assert not cat.entradas['zabbix'].lista
+
+
 def test_una_clave_desconocida_es_un_error(tmp_path):
     cat = catalogo(tmp_path, yaml_zabbix(extra='  nuevo: 1\n'))
     assert 'Campo no admitido (revisa la indentación)' in mensajes(cat)
@@ -48,7 +56,7 @@ def test_una_clave_desconocida_es_un_error(tmp_path):
 def test_faltan_campos_obligatorios(tmp_path):
     cat = catalogo(tmp_path, 'zabbix:\n  activo: true\n')
     texto = mensajes(cat)
-    for campo in ('script', 'destino', 'credencial'):
+    for campo in ('script', 'host', 'credencial'):
         assert f'Falta `{campo}`' in texto
 
 
@@ -97,11 +105,29 @@ def test_host_fuera_de_la_lista_blanca(tmp_path):
 IP_LITERAL = '.'.join(('203', '0', '113', '5'))
 
 
-@pytest.mark.parametrize('destino', [f'"{IP_LITERAL}"', '"https://x.local"',
-                                     '"x.local:8080"'])
-def test_destino_que_no_es_un_nombre_de_host(tmp_path, destino):
+@pytest.mark.parametrize('destino', [
+    f'"{IP_LITERAL}"', f'"https://{IP_LITERAL}"', '"x.local:8080"',
+    '"https://x.local:8443"', '"https://x.local/api"', '"https://u@x.local"',
+    '"ftp://x.local"', '""'])
+def test_host_que_no_es_un_nombre_de_servidor(tmp_path, destino):
     cat = catalogo(tmp_path, yaml_zabbix(destino=destino))
-    assert '`destino` debe ser un nombre de host' in mensajes(cat)
+    assert '`host` debe ser el nombre del servidor' in mensajes(cat)
+
+
+@pytest.mark.parametrize('destino', [
+    'HOST', '"https://HOST"', '"https://HOST/"', '"HTTPS://HOST"'])
+def test_host_acepta_el_nombre_con_o_sin_https(tmp_path, destino):
+    """FNC-233: con o sin `https://` (y `/` final) es el mismo host, por HTTPS."""
+    cat = catalogo(tmp_path, yaml_zabbix(destino=destino.replace('HOST', HOST)))
+    assert cat.problemas() == []
+    assert cat.entradas['zabbix'].definicion.destino == HOST
+
+
+def test_host_con_http_se_rechaza(tmp_path):
+    """FNC-233 (dueño): `http://` se reconoce pero no se permite."""
+    cat = catalogo(tmp_path, yaml_zabbix(destino=f'"http://{HOST}"'))
+    assert 'no está permitido: la credencial viajaría sin cifrar' in mensajes(cat)
+    assert not cat.entradas['zabbix'].lista
 
 
 @pytest.mark.parametrize('credencial', ['', '"con espacio"', '"../x"',

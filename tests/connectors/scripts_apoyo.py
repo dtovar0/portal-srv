@@ -38,7 +38,7 @@ def yaml_zabbix(clave='zabbix', destino=HOST, credencial=REFERENCIA,
     return f'''
 {clave}:
   script: {script}
-  destino: {destino}
+  host: {destino}
   credencial: {credencial}
   activo: {activo}
   params:
