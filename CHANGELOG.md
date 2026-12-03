@@ -6,6 +6,7 @@
 ## [Sin publicar]
 
 ### Cambiado
+- Conectores: en `conectores.yaml` el campo `destino` se llama `host` y acepta la URL con o sin `https://` (sin esquema = HTTPS; `http://` se rechaza) (FNC-233, 2026-12-03; contrato 1.12).
 - Conectores: `conectores/conectores.yaml` pasa a ser el archivo real de cada instalación (fuera de git, rechazado por el pre-commit) y el repositorio lleva la plantilla `conectores/conectores.example.yaml`; `credencial` acepta también valores (`{token}`, `{usuario, password}`, `{usuario, token}`) además de la referencia del gestor; valores `<...>` de plantilla sin llenar dejan la entrada activa mal configurada; los valores nunca se muestran ni se registran; aviso si el archivo con credenciales es legible por grupo u otros; el instalador lo crea desde la plantilla solo si no existe (600). Contrato `conectores-y-ejecuciones` 1.11 (FNC-229, 2026-12-02).
 - Conectores: el script de Zabbix ya no repite permisos; crea el usuario y lo aprovisiona (`user.provision`) para que Zabbix aplique su mapeo de grupos LDAP (`app-zabbix-users`/`-admins`). Se retira `por_nivel` del ejemplo (FNC-227, 2026-12-02).
 - Conectores: `flask conectores validar` marca como problema una entrada activa de `conectores.yaml` cuya clave no coincide con ninguna plataforma, y avisa si la entrada está inactiva (FNC-226, 2026-12-02).
