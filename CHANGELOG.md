@@ -8,6 +8,10 @@
 ### Agregado
 - Áreas «solo administradores»: `areas.solo_admin` (migración 0025; `PUT/POST /areas` y lectura de áreas lo exponen, solo el superadmin lo cambia, `403 solo_superadmin`). Con el interruptor activo, el área y sus plataformas solo las ven el superadmin y los admins de esa área: no salen en áreas, plataformas, favoritos, catálogo, perfil ni resumen, y por ID dan `404`. Al activarlo se revocan los accesos (motivo `area_solo_admin`, mecanismo de FNC-152) y se rechazan por el sistema las solicitudes pendientes de quien no administra el área; desactivarlo no restaura nada. Contratos `areas-y-roles` 3.6 y `solicitudes` 1.9 (FNC-235, 2026-12-03).
 
+### Corregido
+- Instalador: anunciaba siempre la portada ACTIVA (argumentos invertidos) y `--con-portada`/`--sin-portada` no se guardaban en el `.env`; ahora se guardan y el mensaje refleja el valor real (FNC-237, 2026-12-03).
+- Usuarios: eliminar una cuenta con accesos o solicitudes ya no da error 500; responde 409 `usuario_con_historial` y sugiere desactivarla (FNC-234, 2026-12-03; contrato `usuarios-directorio` 3.5).
+
 ### Cambiado
 - Conectores: en `conectores.yaml` el campo `destino` se llama `host` y acepta la URL con o sin `https://` (sin esquema = HTTPS; `http://` se rechaza) (FNC-233, 2026-12-03; contrato 1.12).
 - Conectores: `conectores/conectores.yaml` pasa a ser el archivo real de cada instalación (fuera de git, rechazado por el pre-commit) y el repositorio lleva la plantilla `conectores/conectores.example.yaml`; `credencial` acepta también valores (`{token}`, `{usuario, password}`, `{usuario, token}`) además de la referencia del gestor; valores `<...>` de plantilla sin llenar dejan la entrada activa mal configurada; los valores nunca se muestran ni se registran; aviso si el archivo con credenciales es legible por grupo u otros; el instalador lo crea desde la plantilla solo si no existe (600). Contrato `conectores-y-ejecuciones` 1.11 (FNC-229, 2026-12-02).

@@ -19,6 +19,7 @@
 
 from flask import Blueprint, jsonify
 from flask_login import current_user, login_required
+from sqlalchemy.exc import IntegrityError
 
 from app import db
 from app.authz import (ROLE_AREA_ADMIN, admin_required, any_admin_required,
@@ -45,6 +46,7 @@ from app.modules.users.directory_accounts import (CAMPO_CONTRASENA,
                                                   crear_cuenta_directorio,
                                                   validar_alta)
 from app.modules.users.grupos_de_rol import sincronizar_grupo_de_rol
+from app.modules.users.historial import USUARIO_CON_HISTORIAL, tiene_historial
 from app.modules.users.politica_contrasena import cargar_politica
 from app.modules.users.restablecer_contrasena import (
     aplicar_cambio, es_cuenta_del_directorio, validar_cambio)
@@ -293,9 +295,16 @@ def delete_user(user_id):
     if target.email in RESERVED_NAMES:
         return error_response('La cuenta maestra no se puede eliminar.', 403)
 
+    if tiene_historial(target.id):
+        return error_response(*USUARIO_CON_HISTORIAL)
     email = target.email
     db.session.delete(target)
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        # Otra referencia no prevista: se informa como conflicto, nunca 500.
+        db.session.rollback()
+        return error_response(*USUARIO_CON_HISTORIAL)
     add_audit_log(f"ELIMINAR USUARIO: {email}", module='Usuarios', target=email,
                   status='warning')
     return jsonify({'status': 'success'})
