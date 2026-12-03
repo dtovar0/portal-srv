@@ -166,7 +166,7 @@ def scoped_users(user=None):
 
     user = user if user is not None else current_user
     if is_admin(user):
-        return User.query
+        return User.query.filter(User.deleted_at.is_(None))
     if is_area_admin(user):
         ids = managed_area_ids(user)
         if not ids:
@@ -178,7 +178,7 @@ def scoped_users(user=None):
         # Otros admins y el superadmin pueden pertenecer a estas áreas, pero
         # nunca quedan bajo la administración de un admin de área (SEG-05).
         return User.query.filter(
-            User.id.in_(member_ids),
+            User.id.in_(member_ids), User.deleted_at.is_(None),
             db.func.lower(db.func.coalesce(User.role, '')) == ROLE_USER,
         )
     return User.query.filter(User.id == user.id) if _valid(user) else User.query.filter(False)
@@ -224,8 +224,8 @@ def can_manage_user(target, user=None):
     Un admin de área solo administra cuentas con rol `usuario` de sus áreas:
     nunca a otro admin de área ni al superadmin (SEC-AUTHZ-06, SEG-05).
     """
-    if target is None:
-        return False
+    if target is None or getattr(target, 'deleted_at', None) is not None:
+        return False  # una cuenta eliminada (FNC-241) no se administra
     user = user if user is not None else current_user
     if is_admin(user):
         return True

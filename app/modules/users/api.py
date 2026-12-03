@@ -46,7 +46,13 @@ from app.modules.users.directory_accounts import (CAMPO_CONTRASENA,
                                                   crear_cuenta_directorio,
                                                   validar_alta)
 from app.modules.users.grupos_de_rol import sincronizar_grupo_de_rol
-from app.modules.users.historial import USUARIO_CON_HISTORIAL, tiene_historial
+from app.modules.access.errores import ErrorDeAcceso
+from app.modules.users.baja import (DEPENDENCIAS, BajaRechazada, iniciar_baja,
+                                    resumen as resumen_de_baja,
+                                    fuera_de_las_areas,
+                                    tiene_historial as con_historial)
+from app.modules.users.confirmacion_baja import consumir as consumir_codigo
+from app.modules.users.confirmacion_baja import emitir
 from app.modules.users.politica_contrasena import cargar_politica
 from app.modules.users.restablecer_contrasena import (
     aplicar_cambio, es_cuenta_del_directorio, validar_cambio)
@@ -85,7 +91,7 @@ def _sincronizar_grupo_por_correo(correo, rol, quitar_del_otro=False):
 def set_managed_areas(user_id):
     """Reemplaza la lista completa de áreas que administra un `admin_area`."""
     cuenta = db.session.get(User, user_id)
-    if cuenta is None:
+    if cuenta is None or cuenta.deleted_at is not None:  # FNC-241
         return error_response(*NO_ENCONTRADO)
 
     datos = json_object() or {}
@@ -155,7 +161,7 @@ def rotate_password(user_id):
     if error is not None:
         return error
     cuenta = db.session.get(User, user_id)
-    if cuenta is None:
+    if cuenta is None or cuenta.deleted_at is not None:  # FNC-241
         return error_response(*NO_ENCONTRADO)
     if not es_cuenta_del_directorio(cuenta):
         return error_response(*NO_ES_DEL_DIRECTORIO)
@@ -283,31 +289,93 @@ def update_user(user_id):
     return jsonify({'status': 'success'})
 
 
+MENSAJE_CONFIRMACION_REQUERIDA = (
+    'La cuenta tiene accesos o solicitudes: se revocarán sus accesos y la '
+    'cuenta se dará de baja (el historial se conserva). Pide el código de '
+    'confirmación y escríbelo para eliminarla.')
+
+
+def _objetivo_de_baja(user_id):
+    """`(cuenta, None)` o `(None, respuesta de error)`: alcance y reglas de la
+    baja (también las de pedir el código)."""
+    target = User.query.get_or_404(user_id)
+    if not can_manage_user(target) or fuera_de_las_areas(target.id,
+                                                          current_user):
+        return None, error_response(*NO_ENCONTRADO)
+    if target.id == current_user.id:
+        return None, error_response('No puedes eliminar tu propia cuenta.', 409)
+    if target.email in RESERVED_NAMES:
+        return None, error_response('La cuenta maestra no se puede eliminar.',
+                                    403)
+    return target, None
+
+
+@users_api_bp.route('/users/<int:user_id>/confirmacion-borrado',
+                    methods=['POST'])
+@login_required
+@any_admin_required
+def pedir_confirmacion_borrado(user_id):
+    """Código de 6 caracteres que el actor escribe para confirmar la baja
+    (FNC-241, `confirmacion_baja.py`)."""
+    _, error = leer_cuerpo()
+    if error:
+        return error
+    target, error = _objetivo_de_baja(user_id)
+    if error:
+        return error
+    codigo, vence = emitir(current_user.id, target.id)
+    db.session.commit()
+    return jsonify({'status': 'success', 'codigo': codigo,
+                    'expira_en': vence.isoformat() + 'Z',
+                    'resumen': resumen_de_baja(target.id)})
+
+
 @users_api_bp.route('/users/<int:user_id>', methods=['DELETE'])
 @login_required
 @any_admin_required
 def delete_user(user_id):
-    target = User.query.get_or_404(user_id)
-    if not can_manage_user(target):
-        return error_response(*NO_ENCONTRADO)
-    if target.id == current_user.id:
-        return error_response('No puedes eliminar tu propia cuenta.', 409)
-    if target.email in RESERVED_NAMES:
-        return error_response('La cuenta maestra no se puede eliminar.', 403)
-
-    if tiene_historial(target.id):
-        return error_response(*USUARIO_CON_HISTORIAL)
+    """Elimina la cuenta (FNC-241): con accesos por revocar responde `202` y
+    la baja se aplica al terminar las revocaciones; con historial es lógica."""
+    datos, error = leer_cuerpo(('codigo',))
+    if error:
+        return error
+    target, error = _objetivo_de_baja(user_id)
+    if error:
+        return error
+    resumen = resumen_de_baja(target.id)
+    if con_historial(target.id):
+        # Con accesos o solicitudes se exige el código (FNC-241); sin nada la
+        # cuenta se borra directo.
+        codigo = datos.get('codigo')
+        if codigo is None or (isinstance(codigo, str) and not codigo.strip()):
+            return jsonify({'status': 'error', 'code': 'confirmacion_requerida',
+                            'message': MENSAJE_CONFIRMACION_REQUERIDA,
+                            'resumen': resumen}), 409
+        mensaje = consumir_codigo(current_user.id, target.id, codigo)
+        if mensaje:
+            return validation_error({'codigo': mensaje})
     email = target.email
-    db.session.delete(target)
     try:
+        revocaciones = iniciar_baja(target)
         db.session.commit()
+    except BajaRechazada as rechazo:
+        db.session.rollback()
+        return error_response(*rechazo.respuesta)
+    except ErrorDeAcceso as rechazo:
+        db.session.rollback()
+        return error_response(*rechazo.respuesta)
     except IntegrityError:
         # Otra referencia no prevista: se informa como conflicto, nunca 500.
         db.session.rollback()
-        return error_response(*USUARIO_CON_HISTORIAL)
-    add_audit_log(f"ELIMINAR USUARIO: {email}", module='Usuarios', target=email,
-                  status='warning')
-    return jsonify({'status': 'success'})
+        return error_response(*DEPENDENCIAS)
+    if revocaciones:
+        add_audit_log(f"ELIMINAR USUARIO (PENDIENTE): {email}", module='Usuarios',
+                      target=email, status='warning',
+                      detail=f'{revocaciones} revocación(es) en curso.',
+                      target_user_id=target.id)
+        return jsonify({'status': 'accepted', 'eliminacion_pendiente': True,
+                        'revocaciones': revocaciones}), 202
+    return jsonify({'status': 'success', 'eliminado': True})
 
 
 @users_api_bp.route('/users/<int:user_id>/platforms', methods=['PUT'])

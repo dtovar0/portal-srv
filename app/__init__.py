@@ -138,7 +138,9 @@ def _iniciar_extensiones(app):
             return None
         from app.modules.auth.models import User
         try:
-            return User.query.get(int(user_id))
+            cuenta = User.query.get(int(user_id))
+            # Una cuenta eliminada (FNC-241) cierra sus sesiones abiertas.
+            return None if cuenta is not None and cuenta.deleted_at else cuenta
         except ValueError:
             return None
 

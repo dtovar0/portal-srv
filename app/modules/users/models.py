@@ -23,6 +23,7 @@ LARGO_SEND_ID = 64
 LARGO_ERROR = 100
 LARGO_RESERVADO_POR = 100
 LARGO_PLANTILLA = 60
+LARGO_HASH_CODIGO = 64  # HMAC-SHA256 en hexadecimal
 LARGO_DESTINATARIO = 120  # igual que `users.email`
 # Plantilla de correo de la entrega por omisión (FNC-190, migración 0020).
 PLANTILLA_POR_OMISION = 'credenciales_iniciales'
@@ -75,3 +76,31 @@ class EntregaCredenciales(db.Model):
 
     def __repr__(self):
         return f'<EntregaCredenciales {self.id} {self.status}>'
+
+
+class ConfirmacionBaja(db.Model):
+    """Código de confirmación de una baja de cuenta (FNC-241, migración 0027).
+
+    - Una fila por pareja (actor, cuenta): pedir otro código reemplaza el anterior.
+    - Guarda solo el HMAC del código (nunca el texto), su vencimiento y los
+      intentos fallidos; se borra al usarse, al vencer o al agotar intentos.
+    - Se borra con cualquiera de las dos cuentas (`ON DELETE CASCADE`).
+    """
+    __tablename__ = 'user_delete_confirmations'
+    __table_args__ = (db.UniqueConstraint(
+        'actor_id', 'target_id', name='uq_user_delete_confirmations_par'),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    actor_id = db.Column(
+        db.Integer, db.ForeignKey('users.id', ondelete=AL_BORRAR_CUENTA,
+                                  name='fk_user_delete_confirmations_actor_id'),
+        nullable=False)
+    target_id = db.Column(
+        db.Integer, db.ForeignKey('users.id', ondelete=AL_BORRAR_CUENTA,
+                                  name='fk_user_delete_confirmations_target_id'),
+        nullable=False)
+    code_hash = db.Column(db.String(LARGO_HASH_CODIGO), nullable=False)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    attempts = db.Column(db.Integer, nullable=False, default=0,
+                         server_default='0')
+    created_at = db.Column(db.DateTime, nullable=False, default=ahora)

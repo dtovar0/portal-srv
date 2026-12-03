@@ -48,4 +48,7 @@ def usuario_gestionado(cuenta):
                           if cuenta.last_login_at else None),
         'credentials_status': estado,
         'credentials_sent_at': enviadas,
+        # Baja pendiente de revocaciones (FNC-241) y, si falló una, su motivo.
+        'deletion_pending': cuenta.eliminacion_solicitada_at is not None,
+        'deletion_error': cuenta.eliminacion_error,
     }

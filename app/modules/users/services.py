@@ -27,6 +27,8 @@ def usuarios_inactivos(days):
     """
     cutoff = datetime.now() - timedelta(days=days)
     return User.query.filter(
+        User.deleted_at.is_(None),
+        User.eliminacion_solicitada_at.is_(None),  # baja en curso (FNC-241)
         db.func.lower(db.func.coalesce(User.role, '')) != 'administrador',
         db.or_(
             User.last_login_at < cutoff,

@@ -7,7 +7,7 @@
  */
 
 import type {
-  Area, AreaInput, AppNotification, AuditEntry, AuthContext,
+  Area, AreaInput, AppNotification, AuditEntry, AuthContext, CodigoBaja, RespuestaBajaUsuario,
   EmailTemplate,
   DirectoryUser, InactiveUser, ManagedUser, Platform, PlatformInput, PlatformWarning,
   ResponsivaData, Session, SmtpConfig, Stats,
@@ -208,8 +208,13 @@ export const api = {
   updateUser: (id: number, input: UserInput) =>
     request<{ status: string }>(
       `/users/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
-  deleteUser: (id: number) =>
-    request<{ status: string }>(`/users/${id}`, { method: 'DELETE' }),
+  /** Sin `codigo`: `409 confirmacion_requerida` si la cuenta tiene historial (v4, FNC-241). */
+  deleteUser: (id: number, codigo?: string) =>
+    request<RespuestaBajaUsuario>(
+      `/users/${id}`,
+      codigo ? { method: 'DELETE', body: JSON.stringify({ codigo }) } : { method: 'DELETE' }),
+  requestUserDeletionCode: (id: number) =>
+    request<CodigoBaja>(`/users/${id}/confirmacion-borrado`, { method: 'POST' }),
   setUserPlatforms: (id: number, platformIds: number[]) =>
     request<{ status: string }>(`/users/${id}/platforms`,
       { method: 'PUT', body: JSON.stringify({ platform_ids: platformIds }) }),
