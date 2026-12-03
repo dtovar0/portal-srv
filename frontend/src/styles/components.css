@@ -44,6 +44,8 @@
 .nx-badge-error   { background: rgb(var(--badge-error-bg)) !important;   color: rgb(var(--badge-error-text)) !important;   border-color: rgb(var(--badge-error-text) / 0.2) !important;   }
 .nx-badge-warning { background: rgb(var(--badge-warning-bg)) !important; color: rgb(var(--badge-warning-text)) !important; border-color: rgb(var(--badge-warning-text) / 0.2) !important; }
 .nx-badge-violet  { background: rgb(var(--badge-violet-bg)) !important;  color: rgb(var(--badge-violet-text)) !important;  border-color: rgb(var(--badge-violet-text) / 0.2) !important;  }
+/* «Solo admin» (DIS-170): fondo opaco de la superficie con el tinte violeta, para que el contraste no dependa de la cabecera (imagen o degradado) de la tarjeta. */
+.nx-badge-solo-admin { background: linear-gradient(rgb(var(--badge-violet-bg)), rgb(var(--badge-violet-bg))), rgb(var(--color-superficie)) !important; color: rgb(var(--badge-violet-text)) !important; border-color: rgb(var(--badge-violet-text) / 0.2) !important; }
 .nx-badge-sky     { background: rgb(var(--badge-sky-bg)) !important;     color: rgb(var(--badge-sky-text)) !important;     border-color: rgb(var(--badge-sky-text) / 0.2) !important;     }
 .nx-badge-slate   { background: rgb(var(--badge-slate-bg)) !important;   color: rgb(var(--badge-slate-text)) !important;   border-color: rgb(var(--badge-slate-text) / 0.2) !important;   }
 .nx-badge-cyan    { background: rgb(var(--badge-cyan-bg)) !important;    color: rgb(var(--badge-cyan-text)) !important;    border-color: rgb(var(--badge-cyan-text) / 0.2) !important;    }

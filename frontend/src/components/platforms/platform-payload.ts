@@ -12,6 +12,23 @@ export const NOMBRE_MIN = 2;
 export const NOMBRE_MAX = 100;
 export const DESCRIPCION_MAX = 1000;
 export const URL_MAX = 255;
+/** Clave técnica (FNC-236): mismo patrón y largo que el backend. */
+export const CLAVE_MAX = 50;
+export const PATRON_CLAVE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+export const MENSAJE_CLAVE_INVALIDA =
+  'Usa minúsculas, números y guiones (sin guiones al inicio, al final ni repetidos).';
+
+/** Propone la clave desde el nombre: minúsculas, sin acentos y con guiones. */
+export function proponerClave(nombre: string): string {
+  return nombre
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, CLAVE_MAX)
+    .replace(/-+$/g, '');
+}
 
 /**
  * Normaliza el enlace directo ingresado por el usuario.
@@ -45,6 +62,12 @@ export function validate(
   }
   if (!form.description?.trim()) errors.description = 'La descripción es obligatoria.';
   if (!form.area_id) errors.area_id = 'Selecciona un área.';
+  const clave = form.clave?.trim() ?? '';
+  if (clave && (clave.length > CLAVE_MAX || !PATRON_CLAVE.test(clave))) {
+    errors.clave = clave.length > CLAVE_MAX
+      ? `La clave no puede superar ${CLAVE_MAX} caracteres.`
+      : MENSAJE_CLAVE_INVALIDA;
+  }
   const link = normalizarEnlaceDirecto(form.direct_link);
   if (link && !enlaceSeguro(link)) errors.direct_link = 'Usa una dirección https://.';
   else if (!link && enlaceObligatorio) errors.direct_link = MENSAJE_ENLACE_OBLIGATORIO;
@@ -64,8 +87,10 @@ export function buildPayload(
   form: PlatformInput,
   integration: IntegrationValue,
   initial: IntegrationValue,
-  { isEdit, isSuperadmin, currentType }: {
+  { isEdit, isSuperadmin, currentType, claveActual }: {
     isEdit: boolean; isSuperadmin: boolean; currentType: Platform['integration_type'] | null;
+    /** Clave guardada de la plataforma que se edita. */
+    claveActual?: string;
   },
 ): PlatformInput {
   const payload: PlatformInput = {
@@ -74,6 +99,10 @@ export function buildPayload(
     description: form.description?.trim(),
     direct_link: normalizarEnlaceDirecto(form.direct_link),
   };
+  // Alta: vacía no se envía (el servidor la propone). Edición: solo el superadmin y si cambió.
+  const clave = form.clave?.trim() ?? '';
+  if (!clave || (isEdit && (!isSuperadmin || clave === claveActual))) delete payload.clave;
+  else payload.clave = clave;
   if (!isEdit) {
     payload.integration_type = integration.integration_type || 'conector';
   } else if (integration.integration_type && isSuperadmin) {

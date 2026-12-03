@@ -18,7 +18,7 @@ import type { Area, AreaInput, ManagedUser } from '@/lib/types';
 import { useAsync } from '@/lib/use-async';
 import { useFocoTrasMover } from '@/lib/use-foco-tras-mover';
 import { variablesCss } from '@/lib/variables-css';
-import { Button, ColorInput, Field, FieldErrorNote, Modal, TextArea, TextInput } from '../form';
+import { Button, ColorInput, ConfirmDialog, Field, FieldErrorNote, Modal, TextArea, TextInput, Toggle } from '../form';
 import { Icono } from '../icono';
 import type { NombreIcono } from '../icono-trazos';
 import { RegionDeAnuncios } from '../region-de-anuncios';
@@ -49,6 +49,10 @@ const ICONOS_AREA: { id: NombreIcono; label: string }[] = [
 /** Id del campo Nombre: recibe el foco cuando es inválido (`TextInput` no acepta `ref`). */
 const NAME_ID = 'area-name';
 
+/** Aviso del diálogo al activar «Solo administradores» en un área existente (DIS-170). */
+const AVISO_SOLO_ADMIN =
+  'Solo los administradores verán esta área. Se revocarán los accesos de los usuarios que no son administradores y se rechazarán sus solicitudes pendientes. Desactivarlo después no los restaura.';
+
 function enfocarNombre() {
   document.getElementById(NAME_ID)?.focus();
 }
@@ -73,7 +77,10 @@ export function AreaForm({
   /** Recibe el área que devolvió el servidor. */
   onSaved: (saved: Area) => void;
 }) {
+  const { session } = useSession();
+  const isSuperadmin = session?.permissions.is_admin ?? false;
   const [paso, setPaso] = useState<1 | 2 | 3>(1);
+  // `solo_admin` solo lo cambia el superadmin (403 `solo_superadmin`): al admin de área no se le envía.
   const [form, setForm] = useState<AreaInput>(
     area
       ? {
@@ -81,9 +88,11 @@ export function AreaForm({
           description: area.description ?? '',
           icon: area.icon || 'areas',
           color: area.color,
+          ...(isSuperadmin ? { solo_admin: Boolean(area.solo_admin) } : {}),
         }
-      : { name: '', description: '', icon: 'areas' },
+      : { name: '', description: '', icon: 'areas', ...(isSuperadmin ? { solo_admin: false } : {}) },
   );
+  const [confirmandoSoloAdmin, setConfirmandoSoloAdmin] = useState(false);
   // El estado ya no se edita aquí (DIS-114): se conmuta con el badge de la tarjeta o la tabla.
   // Al editar no se envía, para no pisarlo. Al crear (DIS-165, regla FNC-220): el admin de área
   // queda como administrador y el área nace Activa; el superadmin la crea Inactiva, asigna los
@@ -92,8 +101,6 @@ export function AreaForm({
   const [error, setError] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
   const toast = useToast();
-  const { session } = useSession();
-  const isSuperadmin = session?.permissions.is_admin ?? false;
 
   // Usuarios para el Dual Picklist del paso 3
   const usersAsync = useAsync(() => api.users(), []);
@@ -239,7 +246,16 @@ export function AreaForm({
     setPaso(2);
   }
 
-  async function save() {
+  /** Activar «Solo administradores» en un área existente pide confirmar antes de guardar (DIS-170). */
+  function save() {
+    if (area && !area.solo_admin && form.solo_admin) {
+      setConfirmandoSoloAdmin(true);
+      return;
+    }
+    void guardar();
+  }
+
+  async function guardar() {
     if (!validarPaso1()) {
       setPaso(1);
       setTimeout(enfocarNombre, 50);
@@ -331,7 +347,7 @@ export function AreaForm({
       toast.avisar('error', msg, 'Error al guardar');
       const errores = erroresDeCampo(err);
       setFields(errores);
-      if (errores.name || errores.description) {
+      if (errores.name || errores.description || errores.solo_admin) {
         setPaso(1);
         if (errores.name) setTimeout(enfocarNombre, 50);
       }
@@ -507,6 +523,22 @@ export function AreaForm({
                 />
               </Field>
               <FieldErrorNote id="area-description-error" message={fields.description} />
+            </div>
+
+            <div>
+              <Toggle
+                id="area-solo-admin"
+                label="Solo administradores"
+                description={
+                  isSuperadmin
+                    ? 'Solo los administradores ven el área y sus plataformas.'
+                    : 'Solo el superadministrador puede cambiar esta opción.'
+                }
+                checked={isSuperadmin ? Boolean(form.solo_admin) : Boolean(area?.solo_admin)}
+                disabled={!isSuperadmin}
+                onChange={(checked) => setForm({ ...form, solo_admin: checked })}
+              />
+              <FieldErrorNote id="area-solo-admin-error" message={fields.solo_admin} />
             </div>
           </div>
         ) : null}
@@ -868,6 +900,19 @@ export function AreaForm({
           </div>
         ) : null}
       </div>
+      {confirmandoSoloAdmin ? (
+        <ConfirmDialog
+          title="Activar «Solo administradores»"
+          message={AVISO_SOLO_ADMIN}
+          confirmLabel="Activar"
+          busy={saving}
+          onConfirm={() => {
+            setConfirmandoSoloAdmin(false);
+            void guardar();
+          }}
+          onCancel={() => setConfirmandoSoloAdmin(false)}
+        />
+      ) : null}
     </Modal>
   );
 }

@@ -15,6 +15,7 @@ export const MENSAJES_AREAS: Record<string, string> = {
   rol_no_admin: 'El usuario no es administrador de área.',
   // FNC-220: un área no se activa sin al menos un administrador.
   area_sin_admin: 'Asigna al menos un administrador antes de activar el área.',
+  solo_superadmin: 'Solo el superadministrador puede cambiar «Solo administradores».',
   validacion: 'Revisa los campos marcados.',
 };
 
